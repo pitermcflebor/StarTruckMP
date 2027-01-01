@@ -128,7 +128,7 @@ internal static class LiveDebug
     {
         var auth = string.IsNullOrEmpty(PlayerState.Token) ? "waiting" : "ok";
         var sector = string.IsNullOrEmpty(PlayerState.Sector) ? "(menu / not in sector)" : PlayerState.Sector;
-        var server = (App.ServerAddress?.Value ?? "?") + ":" + (App.ServerPort?.Value ?? "?");
+        var server = (App.ServerAddress?.Value ?? "?") + ":" + App.ServerPortText;
 
         HotkeyHelp.Draw();
         GUILayout.Space(4);

@@ -182,9 +182,15 @@ public class Network
         // Setup connection
         try
         {
-            if (!IPEndPoint.TryParse($"{App.ServerAddress.Value}:{App.ServerPort.Value}", out var endPoint))
+            IPEndPoint endPoint;
+            if (Steam.SteamRelay.IsClient && Steam.SteamRelay.LocalUdpPort > 0)
             {
-                App.Log.LogError($"Invalid endpoint {App.ServerAddress.Value}:{App.ServerPort.Value}");
+                endPoint = new IPEndPoint(IPAddress.Loopback, Steam.SteamRelay.LocalUdpPort);
+                App.Log.LogInfo("Connecting through Steam Relay on 127.0.0.1:" + Steam.SteamRelay.LocalUdpPort);
+            }
+            else if (!IPEndPoint.TryParse($"{App.ServerAddress.Value}:{App.ServerPortText}", out endPoint))
+            {
+                App.Log.LogError($"Invalid endpoint {App.ServerAddress.Value}:{App.ServerPortText}");
                 return;
             }
 

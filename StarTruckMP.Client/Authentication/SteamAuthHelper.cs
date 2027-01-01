@@ -139,7 +139,7 @@ internal static class SteamAuthHelper
         if (generation != _generation)
             return;
 
-        var url = $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/api/auth/steam";
+        var url = $"https://{App.ServerAddress.Value}:{App.ServerPortText}/api/auth/steam";
         try
         {
             var cmd = new SteamAuthCmd
@@ -148,35 +148,57 @@ internal static class SteamAuthHelper
                 Ticket = ticketHex
             };
 
-            using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Content = content;
-            using var response = HttpFactory.Create().Send(request);
-
-            Log.LogInfo("[Auth] Steam server responded " + (int)response.StatusCode);
-            if (response.StatusCode != HttpStatusCode.OK)
+            TicketAuthenticationDto body;
+            if (Steam.SteamRelay.IsClient)
             {
-                Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
-                Thread.Sleep(5000);
-                Send(steamId, ticketHex, generation);
-                return;
-            }
+                url = "steam-relay:/api/auth/steam";
+                if (!Steam.SteamRelay.Post("/api/auth/steam", JsonSerializer.Serialize(cmd), out var status, out var raw))
+                {
+                    Log.LogWarning("[Auth] Steam Relay authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
 
-            using var stream = response.Content.ReadAsStream();
-            var body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+                Log.LogInfo("[Auth] Steam Relay server responded " + status);
+                if (status != 200)
+                {
+                    Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
+
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(raw, App.JsonReaderOptions);
+            }
+            else
+            {
+                using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(HttpMethod.Post, url);
+                request.Content = content;
+                using var response = HttpFactory.Create().Send(request);
+
+                Log.LogInfo("[Auth] Steam server responded " + (int)response.StatusCode);
+                if (response.StatusCode != HttpStatusCode.OK)
+                {
+                    Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
+
+                using var stream = response.Content.ReadAsStream();
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+            }
             if (body == null)
             {
-                var rawResult = response.Content.ReadAsStringAsync().Result;
-                App.Log.LogError($"[Auth] Failed to parse Steam auth response body. Content: {rawResult}");
+                App.Log.LogError("[Auth] Failed to parse Steam auth response body.");
                 return;
             }
             
             App.Log.LogInfo($"[Auth] Steam token: {body.Token}");
             if (body.Token == null)
-            {
-                var rawResult = response.Content.ReadAsStringAsync().Result;
-                App.Log.LogError($"[Auth] Token was empty. Content: {rawResult}");
-            }
+                App.Log.LogError("[Auth] Token was empty.");
 
             if (body.Token == null) return;
             
@@ -201,7 +223,7 @@ internal static class SteamAuthHelper
             
             OverlayManager.SetSessionTokenAndNavigate(
                 body.Token,
-                $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/overlay");
+                $"https://{App.ServerAddress.Value}:{App.ServerPortText}/overlay");
         }
         catch (Exception ex)
         {

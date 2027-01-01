@@ -34,6 +34,7 @@ internal static class SteamLobbyHelper
 
     public static bool InLobby => _lobbyId.m_SteamID != 0;
     public static ulong LobbyId => _lobbyId.m_SteamID;
+    public static CSteamID LobbySteamId => _lobbyId;
     public static string ListStatus => _listStatus;
     public static IReadOnlyList<FriendLobbyInfo> FriendLobbies => _friendLobbies;
 
@@ -98,6 +99,7 @@ internal static class SteamLobbyHelper
                 DelegateSupport.ConvertDelegate<Callback<LobbyDataUpdate_t>.DispatchDelegate>(
                     new Action<LobbyDataUpdate_t>(OnLobbyDataUpdate)));
             _started = true;
+            SteamRelay.Start();
             App.Log.LogInfo("[SteamLobby] Listening for Steam lobbies and invites on App ID 2380050.");
         }
         catch (Exception ex)
@@ -128,6 +130,7 @@ internal static class SteamLobbyHelper
         try
         {
             SteamAPI.RunCallbacks();
+            SteamRelay.Tick();
         }
         catch (Exception ex)
         {
@@ -196,6 +199,7 @@ internal static class SteamLobbyHelper
             App.Log.LogWarning("[SteamLobby] LeaveLobby failed: " + ex.Message);
         }
         _lobbyId = default;
+        SteamRelay.Stop();
     }
 
     public static void RequestFriendLobbies()
@@ -275,11 +279,8 @@ internal static class SteamLobbyHelper
         if (!InLobby) return "(none)";
         try
         {
-            var address = SteamMatchmaking.GetLobbyData(_lobbyId, KeyAddress);
             var port = SteamMatchmaking.GetLobbyData(_lobbyId, KeyPort);
-            if (string.IsNullOrWhiteSpace(address))
-                return "(none)";
-            return address + ":" + (string.IsNullOrWhiteSpace(port) ? "?" : port);
+            return "Steam Relay:" + (string.IsNullOrWhiteSpace(port) ? App.ServerPortText : port);
         }
         catch
         {
@@ -323,7 +324,7 @@ internal static class SteamLobbyHelper
         _lobbyId = new CSteamID(result.m_ulSteamIDLobby);
         AdvertiseServer();
         App.Log.LogInfo("[SteamLobby] Hosting lobby " + _lobbyId.m_SteamID +
-                        " -> " + GetReachableAdvertiseAddress() + ":" + App.ServerPort.Value);
+                        " -> " + GetReachableAdvertiseAddress() + ":" + App.ServerPortText);
     }
 
     private static void OnJoinRequested(GameLobbyJoinRequested_t request)
@@ -347,20 +348,17 @@ internal static class SteamLobbyHelper
         if (owner == local)
         {
             AdvertiseServer();
+            SteamRelay.StartHost();
             App.Log.LogInfo("[SteamLobby] Entered own lobby " + _lobbyId.m_SteamID);
             return;
         }
 
         var address = SteamMatchmaking.GetLobbyData(_lobbyId, KeyAddress);
         var port = SteamMatchmaking.GetLobbyData(_lobbyId, KeyPort);
-        if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(port))
-        {
-            App.Log.LogWarning("[SteamLobby] Lobby is missing server address metadata.");
-            SteamMatchmaking.RequestLobbyData(_lobbyId);
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(port))
+            port = App.ServerPortText;
 
-        ApplyJoinedEndpoint(address, port);
+        ApplyJoinedRelay(owner, address, port);
     }
 
     private static void OnLobbyDataUpdate(LobbyDataUpdate_t update)
@@ -376,11 +374,8 @@ internal static class SteamLobbyHelper
             {
                 var address = SteamMatchmaking.GetLobbyData(_lobbyId, KeyAddress);
                 var port = SteamMatchmaking.GetLobbyData(_lobbyId, KeyPort);
-                if (!string.IsNullOrWhiteSpace(address) && !string.IsNullOrWhiteSpace(port) &&
-                    (App.ServerAddress.Value != address || App.ServerPort.Value != port))
-                {
-                    ApplyJoinedEndpoint(address, port);
-                }
+                if (!SteamRelay.IsClient)
+                    ApplyJoinedRelay(owner, address, port);
             }
         }
 
@@ -457,10 +452,12 @@ internal static class SteamLobbyHelper
         }
     }
 
-    private static void ApplyJoinedEndpoint(string address, string port)
+    private static void ApplyJoinedRelay(CSteamID owner, string address, string port)
     {
-        App.SetServerEndpoint(address, port);
-        App.Log.LogInfo("[SteamLobby] Joined lobby. Dedicated server set to " + address + ":" + port);
+        SteamRelay.StartClient(owner);
+        App.SetServerEndpoint("127.0.0.1", App.NormalizePort(port));
+        App.Log.LogInfo("[SteamLobby] Joined lobby. Using Steam Relay to host " + owner.m_SteamID +
+                        (string.IsNullOrWhiteSpace(address) ? "" : " (" + address + ":" + port + ")"));
         Plugin.ReauthenticateSteam();
         Network.RequestReconnect();
     }
@@ -468,13 +465,13 @@ internal static class SteamLobbyHelper
     private static void AdvertiseServer()
     {
         if (!InLobby) return;
-        var address = GetReachableAdvertiseAddress();
-        SteamMatchmaking.SetLobbyData(_lobbyId, KeyAddress, address);
-        SteamMatchmaking.SetLobbyData(_lobbyId, KeyPort, App.ServerPort.Value);
+        SteamMatchmaking.SetLobbyData(_lobbyId, KeyAddress, "steam-relay");
+        SteamMatchmaking.SetLobbyData(_lobbyId, KeyPort, App.ServerPortText);
         SteamMatchmaking.SetLobbyData(_lobbyId, KeyVersion, PluginInfo.PLUGIN_VERSION);
         SteamMatchmaking.SetLobbyData(_lobbyId, KeyName, PluginInfo.PLUGIN_NAME);
+        SteamMatchmaking.SetLobbyData(_lobbyId, "Relay", "1");
         SteamMatchmaking.SetLobbyJoinable(_lobbyId, true);
-        App.Log.LogInfo("[SteamLobby] Advertised dedicated server " + address + ":" + App.ServerPort.Value);
+        App.Log.LogInfo("[SteamLobby] Advertised Steam Relay lobby on port " + App.ServerPortText);
     }
 
     private static string GetLanIPv4()

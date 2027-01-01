@@ -58,21 +58,61 @@ internal static class LocalServerHost
 
         try
         {
+            var workDir = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory;
+            WriteServerPort(workDir, App.ServerPortText);
             var start = new ProcessStartInfo
             {
                 FileName = exe,
-                WorkingDirectory = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory,
+                WorkingDirectory = workDir,
                 Arguments = "--hidden",
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
             Process.Start(start);
-            LiveDebug.Record("Started hidden local dedicated server.");
+            LiveDebug.Record("Started hidden local dedicated server on port " + App.ServerPortText + ".");
         }
         catch (Exception ex)
         {
             LiveDebug.Record("Failed to start hidden local dedicated server: " + ex.Message);
         }
+    }
+
+    private static void WriteServerPort(string workDir, string port)
+    {
+        try
+        {
+            Directory.CreateDirectory(workDir);
+            var path = Path.Combine(workDir, "server.json");
+            var json = File.Exists(path) ? File.ReadAllText(path) : "{}";
+            json = SetJsonPort(json, port);
+            File.WriteAllText(path, json);
+        }
+        catch (Exception ex)
+        {
+            LiveDebug.Record("Could not write the local server port: " + ex.Message);
+        }
+    }
+
+    private static string SetJsonPort(string json, string port)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            json = "{}";
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(json, "\"Port\"\\s*:\\s*\\d+"))
+            return System.Text.RegularExpressions.Regex.Replace(json, "\"Port\"\\s*:\\s*\\d+", "\"Port\": " + port);
+
+        var trimmed = json.Trim();
+        if (trimmed == "{}")
+            return "{\r\n  \"Port\": " + port + "\r\n}\r\n";
+
+        var insertAt = trimmed.LastIndexOf('}');
+        if (insertAt < 0)
+            return "{\r\n  \"Port\": " + port + "\r\n}\r\n";
+
+        var prefix = trimmed.Substring(0, insertAt).TrimEnd();
+        if (!prefix.EndsWith("{") && !prefix.EndsWith(","))
+            prefix += ",";
+        return prefix + "\r\n  \"Port\": " + port + "\r\n}\r\n";
     }
 
     private static string ResolveServerExe()

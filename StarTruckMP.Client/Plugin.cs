@@ -212,7 +212,7 @@ public class Plugin : MelonMod
     /// </summary>
     private static void SendXboxAuth(ulong xuid, string gamertag, string xblToken)
     {
-        var url = $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/api/auth/xbox";
+        var url = $"https://{App.ServerAddress.Value}:{App.ServerPortText}/api/auth/xbox";
         try
         {
             var cmd = new XboxAuthCmd
@@ -222,23 +222,40 @@ public class Plugin : MelonMod
                 XblToken = xblToken
             };
 
-            using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Content = content;
-            using var response = HttpFactory.Create().Send(request);
-
-            Log.LogInfo("[Auth] Server responded " + (int)response.StatusCode);
-            if (response.StatusCode != HttpStatusCode.OK)
+            TicketAuthenticationDto body;
+            if (SteamRelay.IsClient)
             {
-                // sometimes the Xbox API is not updated real-time, we can repeat this request
-                Log.LogWarning("[Auth] Authentication failed, retrying in 5 seconds...");
-                Thread.Sleep(5000);
-                StartAttachedThread(() => SendXboxAuth(xuid, gamertag, xblToken));
-                return;
-            }
+                url = "steam-relay:/api/auth/xbox";
+                if (!SteamRelay.Post("/api/auth/xbox", JsonSerializer.Serialize(cmd), out var status, out var raw) || status != 200)
+                {
+                    Log.LogWarning("[Auth] Steam Relay authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    StartAttachedThread(() => SendXboxAuth(xuid, gamertag, xblToken));
+                    return;
+                }
 
-            using var stream = response.Content.ReadAsStream();
-            var body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(raw, App.JsonReaderOptions);
+            }
+            else
+            {
+                using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(HttpMethod.Post, url);
+                request.Content = content;
+                using var response = HttpFactory.Create().Send(request);
+
+                Log.LogInfo("[Auth] Server responded " + (int)response.StatusCode);
+                if (response.StatusCode != HttpStatusCode.OK)
+                {
+                    // sometimes the Xbox API is not updated real-time, we can repeat this request
+                    Log.LogWarning("[Auth] Authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    StartAttachedThread(() => SendXboxAuth(xuid, gamertag, xblToken));
+                    return;
+                }
+
+                using var stream = response.Content.ReadAsStream();
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+            }
             App.Log.LogInfo($"[Auth] Token: {body?.Token}");
 
             if (body?.Token == null) return;
@@ -263,7 +280,7 @@ public class Plugin : MelonMod
 
             OverlayManager.SetSessionTokenAndNavigate(
                 body.Token,
-                $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/overlay");
+                $"https://{App.ServerAddress.Value}:{App.ServerPortText}/overlay");
         }
         catch (Exception ex)
         {

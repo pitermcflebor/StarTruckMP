@@ -220,7 +220,7 @@ internal static class CoOpMenu
             return;
 
         _dedicatedAddress = App.ServerAddress?.Value ?? "127.0.0.1";
-        _dedicatedPort = App.ServerPort?.Value ?? "7777";
+        _dedicatedPort = App.ServerPortText;
         _directAddress = _dedicatedAddress;
         _directPort = _dedicatedPort;
         _visible = true;
@@ -250,15 +250,16 @@ internal static class CoOpMenu
 
     public static void HostLocal()
     {
-        var previous = App.ServerAddress?.Value + ":" + App.ServerPort?.Value;
-        App.SetServerEndpoint("127.0.0.1", "7777");
+        var port = App.ServerPortText;
+        var previous = App.ServerAddress?.Value + ":" + App.ServerPortText;
+        App.SetServerEndpoint("127.0.0.1", port);
         LocalServerHost.StartOnDemand();
-        if (previous != "127.0.0.1:7777" || string.IsNullOrEmpty(PlayerState.Token))
+        if (previous != "127.0.0.1:" + port || string.IsNullOrEmpty(PlayerState.Token))
             Plugin.ReauthenticateSteam();
         if (SteamLobbyHelper.InLobby)
             SteamLobbyHelper.LeaveLobby();
         SteamLobbyHelper.HostLobby();
-        _statusLine = "Hosting locally on 127.0.0.1:7777. Friends receive the LAN address. Load a save.";
+        _statusLine = "Hosting locally on 127.0.0.1:" + port + ". Friends join through Steam Relay. Load a save.";
         LiveDebug.Record("Host Local requested.");
     }
 
@@ -270,9 +271,9 @@ internal static class CoOpMenu
             return;
         }
 
-        var previous = App.ServerAddress?.Value + ":" + App.ServerPort?.Value;
+        var previous = App.ServerAddress?.Value + ":" + App.ServerPortText;
         App.SetServerEndpoint(address.Trim(), port.Trim());
-        var next = App.ServerAddress.Value + ":" + App.ServerPort.Value;
+        var next = App.ServerAddress.Value + ":" + App.ServerPortText;
         if (previous != next || string.IsNullOrEmpty(PlayerState.Token))
             Plugin.ReauthenticateSteam();
         if (SteamLobbyHelper.InLobby)
@@ -287,7 +288,7 @@ internal static class CoOpMenu
         if (SteamLobbyHelper.IsLocalAddress(App.ServerAddress?.Value))
             HostLocal();
         else
-            HostDedicated(App.ServerAddress?.Value, App.ServerPort?.Value);
+            HostDedicated(App.ServerAddress?.Value, App.ServerPortText);
     }
 
     public static void DirectConnect(string address, string port)
@@ -301,8 +302,8 @@ internal static class CoOpMenu
         App.SetServerEndpoint(address.Trim(), port.Trim());
         Plugin.ReauthenticateSteam();
         Network.RequestReconnect();
-        _statusLine = "Direct connect set to " + App.ServerAddress.Value + ":" + App.ServerPort.Value + ". Load a save.";
-        LiveDebug.Record("Direct connect set to " + App.ServerAddress.Value + ":" + App.ServerPort.Value);
+        _statusLine = "Direct connect set to " + App.ServerAddress.Value + ":" + App.ServerPortText + ". Load a save.";
+        LiveDebug.Record("Direct connect set to " + App.ServerAddress.Value + ":" + App.ServerPortText);
     }
 
     private static bool IsOurs(MenuButton button)
@@ -537,7 +538,7 @@ internal static class CoOpMenu
     {
         var steam = SteamLobbyHelper.SteamReady ? "ready" : "waiting";
         var auth = string.IsNullOrEmpty(PlayerState.Token) ? "waiting" : "ok";
-        var server = (App.ServerAddress?.Value ?? "?") + ":" + (App.ServerPort?.Value ?? "?");
+        var server = (App.ServerAddress?.Value ?? "?") + ":" + App.ServerPortText;
         var lobby = SteamLobbyHelper.InLobby ? "in lobby" : "idle";
         var localServer = _localRunning ? "running" : "stopped";
 
@@ -558,7 +559,7 @@ internal static class CoOpMenu
         y = DrawStatusRow(x, y, w, "Server", server + "    UDP: " + Network.StatusText, Network.HandshakeCompleted);
         y = DrawStatusRow(x, y, w, "Local server", localServer, _localRunning);
         y = DrawStatusRow(x, y, w, "Lobby", lobby + "    Players: " + SteamLobbyHelper.PlayerCount, SteamLobbyHelper.InLobby);
-        y = DrawStatusRow(x, y, w, "Advertised", SteamLobbyHelper.AdvertisedEndpoint(), SteamLobbyHelper.InLobby);
+        y = DrawStatusRow(x, y, w, "Relay", SteamRelay.StatusText, SteamRelay.IsHosting || SteamRelay.IsClient);
         y = DrawStatusRow(x, y, w, "Members", SteamLobbyHelper.MemberNames(), SteamLobbyHelper.InLobby);
         CoOpUi.Label(new Rect(x, y, w, 22f), _statusLine, CoOpUi.Muted, 14);
         y += 28f;
@@ -627,10 +628,7 @@ internal static class CoOpMenu
             {
                 var lobbyInfo = lobbies[i];
                 var rowY = y + 8f + i * 34f;
-                var label = lobbyInfo.OwnerName + "  " +
-                            (string.IsNullOrWhiteSpace(lobbyInfo.Address) ? "?" : lobbyInfo.Address) + ":" +
-                            (string.IsNullOrWhiteSpace(lobbyInfo.Port) ? "?" : lobbyInfo.Port) +
-                            "  (" + lobbyInfo.Members + ")";
+                var label = lobbyInfo.OwnerName + "  Steam Relay  (" + lobbyInfo.Members + ")";
                 CoOpUi.Label(new Rect(x + 10f, rowY, w - 110f, 28f), label, CoOpUi.Text, 14);
                 if (CoOpUi.Button(new Rect(x + w - 90f, rowY, 80f, 28f), "Join"))
                 {
@@ -656,7 +654,7 @@ internal static class CoOpMenu
             _later = () => DirectConnect(_directAddress, _directPort);
         y += 38f;
 
-        CoOpUi.Label(new Rect(x, y, w, 22f), "Friends need a reachable dedicated-server address. 127.0.0.1 only works on this PC.", CoOpUi.Muted, 13);
+        CoOpUi.Label(new Rect(x, y, w, 22f), "Friends join through Steam Relay. They do not need your LAN address.", CoOpUi.Muted, 13);
         y = frame.yMax - 52f;
         if (CoOpUi.Button(new Rect(x, y, w, 34f), "Close  (Esc)"))
             _later = Close;

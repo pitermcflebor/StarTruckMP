@@ -27,7 +27,7 @@ public static class App
         ServerAddress = Category.CreateEntry("ServerAddress", "127.0.0.1", "Server Address",
             "Star Trucker MP ReBorn dedicated server address.");
         ServerPort = Category.CreateEntry("ServerPort", "7777", "Server Port",
-            "Star Trucker MP ReBorn dedicated server port.");
+            "Port used by Host Local and Steam lobbies. Default 7777. Change this in G3G Mod Manager if that port is blocked, then Save and restart the game.");
         MicrophoneDeviceName = Category.CreateEntry("MicrophoneDeviceName", string.Empty, "Microphone Device Name",
             "Exact microphone device name to use. Leave empty to auto-select.");
         PreferSystemDefaultMicrophone = Category.CreateEntry("PreferSystemDefaultMicrophone", true, "Prefer System Default Microphone",
@@ -57,12 +57,21 @@ public static class App
 
     public static bool DebuggersEnabled => EnableDebuggers != null && EnableDebuggers.Value;
 
+    public static string ServerPortText => NormalizePort(ServerPort?.Value);
+
+    public static string NormalizePort(string port)
+    {
+        if (int.TryParse(port?.Trim(), out var value) && value >= 1 && value <= 65535)
+            return value.ToString();
+        return "7777";
+    }
+
     public static void SetServerEndpoint(string address, string port)
     {
         if (!string.IsNullOrWhiteSpace(address))
             ServerAddress.Value = address.Trim();
         if (!string.IsNullOrWhiteSpace(port))
-            ServerPort.Value = port.Trim();
+            ServerPort.Value = NormalizePort(port);
         Category?.SaveToFile(false);
     }
 
