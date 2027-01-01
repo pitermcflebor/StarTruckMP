@@ -4,7 +4,7 @@ Star Trucker co-op / multiplayer fork of [StarTruckMP](https://github.com/piterm
 
 This is an early alpha. Expect bugs and crashes.
 
-Download the latest build from [Releases](https://github.com/whagan1310-droid/StarTruckMP/releases).
+Download the latest build from [Releases](https://github.com/whagan1310-droid/StarTruckMP/releases) or [Nexus](https://www.nexusmods.com/startrucker/mods/32).
 
 ## Install
 
@@ -18,7 +18,7 @@ Every player installs the same files.
 6. Extract `StarTruckMP-ReBorn.zip` so `StarTruckMP-ReBorn` is inside `Star Trucker\Mods\`.
 7. Start the game. Steam must be open and logged in. MelonLoader should log:
    `G3G-Mod-Manager 1.0.1 by GAM3RGOON loaded.`
-   `Star Trucker MP ReBorn 1.0.0 by GAM3RGOON loaded.`
+   `Star Trucker MP ReBorn 1.0.1 by GAM3RGOON loaded.`
 
 ## Use
 

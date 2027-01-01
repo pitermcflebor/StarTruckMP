@@ -1,7 +1,7 @@
 {
   "name": "Star Trucker MP ReBorn",
-  "version_number": "1.0.0",
-  "website_url": "",
+  "version_number": "1.0.1",
+  "website_url": "https://www.nexusmods.com/startrucker/mods/32",
   "description": "Star Trucker co-op / multiplayer fork. Steam lobbies on App ID 2380050, LiteNetLib dedicated-server sync.",
   "dependencies": []
 }
