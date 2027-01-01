@@ -5,11 +5,12 @@ using System.Threading;
 namespace StarTruckMP.Client.Crypto;
 
 /// <summary>
-/// Per-session ChaCha20-Poly1305 cipher for the client.
+/// Per-session AES-GCM cipher for the client.
 /// Symmetric to the server implementation: the client's send counter is the
-/// server's receive counter and vice-versa.
+/// server's receive counter and vice-versa. AES-GCM is used because Windows 10
+/// does not support ChaCha20-Poly1305 in the runtime crypto provider.
 ///
-/// Frame layout: [8-byte counter LE][ciphertext][16-byte Poly1305 tag]
+/// Frame layout: [8-byte counter LE][ciphertext][16-byte GCM tag]
 /// </summary>
 public sealed class SessionCipher : IDisposable
 {
@@ -17,7 +18,7 @@ public sealed class SessionCipher : IDisposable
     private const int TagSize = 16;
     private const int CounterSize = 8;
 
-    private readonly ChaCha20Poly1305 _cipher;
+    private readonly AesGcm _cipher;
     private long _sendCounter;
     private long _recvCounter = -1;
 
@@ -25,7 +26,7 @@ public sealed class SessionCipher : IDisposable
     {
         if (sessionKey.Length != 32)
             throw new ArgumentException("Session key must be 32 bytes.", nameof(sessionKey));
-        _cipher = new ChaCha20Poly1305(sessionKey);
+        _cipher = new AesGcm(sessionKey);
     }
 
     /// <summary>
@@ -105,4 +106,3 @@ public sealed class SessionCipher : IDisposable
 
     public void Dispose() => _cipher.Dispose();
 }
-

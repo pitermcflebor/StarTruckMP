@@ -14,7 +14,7 @@ public class Player(int id)
     public string Livery { get; set; } = string.Empty;
 
     /// <summary>
-    /// Per-player ChaCha20-Poly1305 session cipher, available after the ECDH handshake.
+    /// Per-player AES-GCM session cipher, available after the ECDH handshake.
     /// </summary>
     public SessionCipher? Cipher { get; set; }
 

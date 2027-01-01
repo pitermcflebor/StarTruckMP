@@ -1,6 +1,7 @@
 ﻿using Il2CppSystem.Collections.Generic;
 using StarTruckMP.Client.Components;
 using StarTruckMP.Client.Patches;
+using Il2Cpp;
 using UnityEngine;
 
 namespace StarTruckMP.Client.Synchronization;

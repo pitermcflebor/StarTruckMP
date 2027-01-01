@@ -29,6 +29,7 @@ public class Network
     private static NetPeer _server;
     private static bool _handshakeCompleted = false;
     private static int _netId = -1;
+    private static int _pollGeneration;
 
     // ── Encryption ────────────────────────────────────────────────────────────
     /// <summary>Ephemeral ECDH key pair generated before connecting. Disposed after session key derivation.</summary>
@@ -37,6 +38,18 @@ public class Network
     private static SessionCipher? _sessionCipher;
 
     public static int NetId => _netId;
+    public static bool HandshakeCompleted => _handshakeCompleted;
+    public static string StatusText
+    {
+        get
+        {
+            if (!_isInitialized)
+                return "waiting for sector";
+            if (_server == null)
+                return "starting";
+            return _server.ConnectionState.ToString();
+        }
+    }
     
     /// <summary>
     /// This should only run once, on plugin startup.
@@ -51,8 +64,50 @@ public class Network
             // Loaded into the map, start server connection
             _isInitialized = true;
 
-            Plugin.StartAttachedThread(Polling);
+            Plugin.StartAttachedThread(() => Polling(_pollGeneration));
         };
+    }
+
+    public static void Shutdown()
+    {
+        _pollGeneration++;
+        _handshakeCompleted = false;
+        try
+        {
+            _client?.DisconnectAll();
+            _client?.Stop();
+        }
+        catch (Exception ex)
+        {
+            App.Log.LogWarning("Failed to stop server connection during shutdown: " + ex.Message);
+        }
+
+        _server = null;
+        _isInitialized = false;
+    }
+
+    public static void RequestReconnect()
+    {
+        if (!_isInitialized)
+        {
+            App.Log.LogWarning("Reconnect ignored until a save or new game reaches a sector.");
+            return;
+        }
+
+        _pollGeneration++;
+        _handshakeCompleted = false;
+        try
+        {
+            _client?.DisconnectAll();
+            _client?.Stop();
+        }
+        catch (Exception ex)
+        {
+            App.Log.LogWarning("Failed to stop previous server connection: " + ex.Message);
+        }
+
+        var generation = _pollGeneration;
+        Plugin.StartAttachedThread(() => Polling(generation));
     }
 
     public static void SendServerMessage<T>(T data, PacketType packetType)
@@ -65,6 +120,9 @@ public class Network
                 PacketType.ProtocolHello  => DeliveryMethod.ReliableOrdered,
                 _                         => DeliveryMethod.ReliableSequenced
             };
+
+            if (_server == null || (_server.ConnectionState & ConnectionState.Connected) == 0)
+                return;
 
             // ProtocolHello is sent before the cipher exists - always plaintext.
             if (packetType == PacketType.ProtocolHello || _sessionCipher is null)
@@ -89,7 +147,7 @@ public class Network
     /// <summary>Do not use this for normal messages.</summary>
     public static void SendOpusFrame(byte[] opusFrame)
     {
-        if (_sessionCipher is null)
+        if (_sessionCipher is null || _server == null || (_server.ConnectionState & ConnectionState.Connected) == 0)
         {
             // Cipher not ready yet - drop the frame; it will be missed but that's acceptable.
             return;
@@ -116,8 +174,11 @@ public class Network
         return frame;
     }
 
-    private static void Polling()
+    private static void Polling(int generation)
     {
+        if (generation != _pollGeneration)
+            return;
+
         // Setup connection
         try
         {
@@ -155,13 +216,14 @@ public class Network
             return;
         }
         
-        while (!_handshakeCompleted)
+        while (!_handshakeCompleted && generation == _pollGeneration)
         {
             _client.PollEvents();
             Thread.Sleep(50);
         }
 
-        while ((_server.ConnectionState & ConnectionState.Connected) == ConnectionState.Connected)
+        while (generation == _pollGeneration &&
+               (_server.ConnectionState & ConnectionState.Connected) == ConnectionState.Connected)
         {
             _client.PollEvents();
             Thread.Sleep(50);

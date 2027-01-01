@@ -13,6 +13,7 @@
     <UseWindowsForms>false</UseWindowsForms>
     <UseWPF>false</UseWPF>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <CefSharpPackageRoot>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))</CefSharpPackageRoot>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,14 +30,21 @@
 
   <ItemGroup>
     <Reference Include="CefSharp">
-      <HintPath>$(NuGetPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.dll</HintPath>
+      <HintPath>$(CefSharpPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.dll</HintPath>
       <Private>true</Private>
     </Reference>
     <Reference Include="CefSharp.Core">
-      <HintPath>$(NuGetPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.Core.dll</HintPath>
+      <HintPath>$(CefSharpPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.Core.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
+
+  <Target Name="CopyCefSharpCoreRuntimeDll" AfterTargets="Build">
+    <Copy SourceFiles="$(CefSharpPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.Core.dll"
+          DestinationFolder="$(OutputPath)"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(CefSharpPackageRoot)cefsharp.common\141.0.110\lib\net462\CefSharp.Core.dll')" />
+  </Target>
 
   <ItemGroup>
     <Content Include="Assets\**\*.*">

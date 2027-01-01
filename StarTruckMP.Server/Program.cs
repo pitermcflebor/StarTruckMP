@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -14,6 +15,10 @@ internal class Program
 {
     public static void Main(string[] args)
     {
+        var showConsole = args.Any(arg => string.Equals(arg, "--console", StringComparison.OrdinalIgnoreCase));
+        if (!showConsole)
+            HideConsoleWindow();
+
         var builder = WebApplication.CreateBuilder(args);
         
         if (!File.Exists("server.json"))
@@ -164,4 +169,32 @@ internal class Program
 
         app.Run();
     }
+
+    private static void HideConsoleWindow()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var hwnd = GetConsoleWindow();
+        if (hwnd != IntPtr.Zero)
+            ShowWindow(hwnd, 0);
+
+        try
+        {
+            var logPath = Path.Combine(AppContext.BaseDirectory, "server-hidden.log");
+            var writer = new StreamWriter(logPath, append: true) { AutoFlush = true };
+            Console.SetOut(writer);
+            Console.SetError(writer);
+        }
+        catch
+        {
+            // Hidden logging must never stop the dedicated server.
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 }

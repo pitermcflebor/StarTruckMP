@@ -1,50 +1,32 @@
-name: Build & Release (alpha)
+name: Build servers
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'StarTruckMP.Client/**'
-      - 'StarTruckMP.Server/**'
-      - 'StarTruckMP.Shared/**'
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release version number'
-        required: false
-        default: ''
 
 jobs:
   build:
-    runs-on: [self-hosted, docker, dotnet10]
-    environment: production
+    runs-on: ubuntu-latest
     permissions:
-      contents: write
-
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-      StarTruckBepInEx: /dlls
-      StarTruckBepInExSteam: /dlls
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: StarTruckMP.Server/overlay-ui/package-lock.json
 
       - name: Build overlay-ui
         run: |
           cd StarTruckMP.Server/overlay-ui
           npm ci
           npm run build
-
-      - name: Publish Client win x64
-        run: |
-          dotnet publish StarTruckMP.Client/StarTruckMP.Client.csproj \
-            -c Release \
-            -r win-x64 \
-            -p:EnableWindowsTargeting=true \
-            -o ./artifacts/client
-
-      - name: Clean Server before win-x64
-        run: rm -rf StarTruckMP.Server/bin StarTruckMP.Server/obj
 
       - name: Publish Server win-x64
         run: |
@@ -56,9 +38,6 @@ jobs:
             -p:RunSvelteBuild=false \
             -o ./artifacts/server-win
 
-      - name: Clean Server before linux-x64
-        run: rm -rf StarTruckMP.Server/bin StarTruckMP.Server/obj
-
       - name: Publish Server linux-x64
         run: |
           dotnet publish StarTruckMP.Server/StarTruckMP.Server.csproj \
@@ -69,9 +48,6 @@ jobs:
             -p:RunSvelteBuild=false \
             -o ./artifacts/server-linux
 
-      - name: Clean Server before docker publish
-        run: rm -rf StarTruckMP.Server/bin StarTruckMP.Server/obj
-
       - name: Publish Server Docker
         run: |
           dotnet publish StarTruckMP.Server/StarTruckMP.Server.csproj \
@@ -80,24 +56,8 @@ jobs:
             -p:RunSvelteBuild=false \
             -o ./artifacts/server-docker
 
-      - name: Compress artifacts
-        run: |
-          echo '{}' > ./artifacts/server-docker/settings.json
-          cd ./artifacts/client        && zip -r ../../StarTruckMP-bepinex-plugin-win-x64.zip .   && cd ../..
-          cd ./artifacts/server-win    && zip -r ../../StarTruckMP-server-win-x64.zip .   && cd ../..
-          cd ./artifacts/server-linux  && zip -r ../../StarTruckMP-server-linux-x64.zip . && cd ../..
-          cd ./artifacts/server-docker && zip -r ../../StarTruckMP-server-docker.zip .    && cd ../..
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload server artifacts
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: alpha-v${{ github.event.inputs.version || github.run_number }}
-          name: "Alpha v0.${{ github.event.inputs.version || github.run_number }}"
-          generate_release_notes: true
-          files: |
-            StarTruckMP-bepinex-plugin-win-x64.zip
-            StarTruckMP-server-win-x64.zip
-            StarTruckMP-server-linux-x64.zip
-            StarTruckMP-server-docker.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: StarTruckMP-servers
+          path: artifacts/server-*

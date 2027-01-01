@@ -6,55 +6,54 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using BepInEx;
-using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
-using HarmonyLib;
 using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.Injection;
+using MelonLoader;
 using StarTruckMP.Client.Authentication;
 using StarTruckMP.Client.Components;
 using StarTruckMP.Client.Http;
-using StarTruckMP.Client.Patches;
+using StarTruckMP.Client.Steam;
 using StarTruckMP.Client.Synchronization;
 using StarTruckMP.Client.UI;
 using StarTruckMP.Shared.Cmd.Api;
 using StarTruckMP.Shared.Dto.Api;
+using UnityEngine;
 
 namespace StarTruckMP.Client;
 
-[BepInPlugin(PluginInfo.PLUGIN_GUID, PluginInfo.PLUGIN_NAME, PluginInfo.PLUGIN_VERSION)]
-public class Plugin : BasePlugin
+public class Plugin : MelonMod
 {
-    internal new static ManualLogSource Log;
+    internal static MelonLog Log;
 
-    /// <summary>Global access to the Xbox auth manager. Available after Load().</summary>
+    private static GameObject _root;
+
+    /// <summary>Global access to the Xbox auth manager. Available after OnInitializeMelon().</summary>
     private static XboxAuthManager XboxAuth => GdkTickerComponent.AuthManager;
 
-    public override void Load()
+    public override void OnInitializeMelon()
     {
-        Log = base.Log;
-        
+        Log = new MelonLog();
+
         // For some reason the assembly System.Collections.Immutable is not being autoloaded by the runtime,
         // so we need to force this behavior.
         HookAssemblyResolver();
-        
+
         App.Log = Log;
-        App.Configure(Config);
+        App.Configure();
+        UI.LiveDebug.Init();
+        UI.LocalServerHost.EnsureStarted();
+        UI.ShutdownCheck.Init();
 
         SetupXboxAuth();
         SetupSteamAuth();
+        SetupSteamLobby();
         SetupComponents();
         SetupUI();
 
         Network.SetupConnection();
-        
-        Harmony.CreateAndPatchAll(typeof(ClientHooks));
-        Harmony.CreateAndPatchAll(typeof(AIVehicleTruck_Patch));
-        Harmony.CreateAndPatchAll(typeof(AIVehicleDef_Patch));
-        
-        Log.LogInfo($"Plugin {PluginInfo.PLUGIN_GUID} loaded.");
-        
+
+        Log.LogInfo($"{PluginInfo.PLUGIN_NAME} {PluginInfo.PLUGIN_VERSION} by {PluginInfo.PLUGIN_AUTHOR} loaded.");
+
         #if DEBUG
         OverlayManager.MessageReceived += (type, payload) =>
         {
@@ -62,6 +61,37 @@ public class Plugin : BasePlugin
                 App.Log.LogInfo("[Overlay] Overlay has loaded and is ready to receive messages.");
         };
         #endif
+    }
+
+    public override void OnUpdate()
+    {
+        var auth = XboxAuth;
+        if (auth != null && !auth.IsSignedIn && !auth.IsSigningIn)
+            auth.SignIn();
+
+        SteamLobbyHelper.Tick();
+
+        if (Input.GetKeyDown(KeyCode.F4))
+            UI.CoOpMenu.HostFromShortcut();
+        if (Input.GetKeyDown(KeyCode.F5))
+            SteamLobbyHelper.InviteFriends();
+    }
+
+    public override void OnApplicationQuit()
+    {
+        ShutdownSession();
+    }
+
+    public override void OnDeinitializeMelon()
+    {
+        ShutdownSession();
+    }
+
+    private static void ShutdownSession()
+    {
+        SteamLobbyHelper.LeaveLobby();
+        UI.ShutdownCheck.Run();
+        App.Category?.SaveToFile(false);
     }
 
     private void SetupUI()
@@ -78,16 +108,36 @@ public class Plugin : BasePlugin
         ClassInjector.RegisterTypeInIl2Cpp<RunCodeComponent>();
         ClassInjector.RegisterTypeInIl2Cpp<CbRadioPttComponent>();
         ClassInjector.RegisterTypeInIl2Cpp<CbRadioSpeakerComponent>();
-        AddComponent<GameEventsComponent>();
-        AddComponent<NetworkEventsComponent>();
-        AddComponent<RunCodeComponent>();
+        ClassInjector.RegisterTypeInIl2Cpp<LiveDebugComponent>();
+        ClassInjector.RegisterTypeInIl2Cpp<CoOpMenuComponent>();
+
+        _root ??= CreateRoot();
+        _root.AddComponent<GameEventsComponent>();
+        _root.AddComponent<NetworkEventsComponent>();
+        _root.AddComponent<RunCodeComponent>();
+        _root.AddComponent<LiveDebugComponent>();
+        _root.AddComponent<CoOpMenuComponent>();
+    }
+
+    /// <summary>
+    /// Re-authenticates with Steam against the current dedicated-server address.
+    /// Used when Host Dedicated, Direct Connect, or a lobby join changes the endpoint.
+    /// </summary>
+    public static void ReauthenticateSteam()
+    {
+        if (!HasAssembly("Il2Cppcom.rlabrecque.steamworks.net") &&
+            !HasAssembly("com.rlabrecque.steamworks.net"))
+            return;
+
+        StartAttachedThread(SteamAuthHelper.Restart);
     }
 
     #region Steam auth
 
     private void SetupSteamAuth()
     {
-        if (FindAssembly(null, "com.rlabrecque.steamworks.net") == null)
+        if (!HasAssembly("Il2Cppcom.rlabrecque.steamworks.net") &&
+            !HasAssembly("com.rlabrecque.steamworks.net"))
         {
             Log.LogInfo("Steamworks.NET not found, skipping Steam authentication setup.");
             return;
@@ -98,6 +148,18 @@ public class Plugin : BasePlugin
         StartAttachedThread(SteamAuthHelper.Run);
     }
 
+    private void SetupSteamLobby()
+    {
+        if (!HasAssembly("Il2Cppcom.rlabrecque.steamworks.net") &&
+            !HasAssembly("com.rlabrecque.steamworks.net"))
+        {
+            Log.LogInfo("Steamworks.NET not found, skipping Steam lobby setup.");
+            return;
+        }
+
+        Log.LogInfo("Steam lobby support armed. Use the main-menu Co-Op button, or F4 to host and F5 to invite.");
+    }
+
     #endregion
     
     #region Xbox auth
@@ -105,14 +167,15 @@ public class Plugin : BasePlugin
     private void SetupXboxAuth()
     {
         // Check if XGamingRuntime is loaded, that means we're on Xbox Game Pass version
-        if (FindAssembly(null, "XGamingRuntime") == null)
+        if (!HasAssembly("XGamingRuntime") && !HasAssembly("Il2CppXGamingRuntime"))
         {
             Log.LogInfo("XGamingRuntime not found, skipping Xbox authentication setup.");
             return;
         }
         
         ClassInjector.RegisterTypeInIl2Cpp<GdkTickerComponent>();
-        AddComponent<GdkTickerComponent>(); // Awake() runs synchronously → AuthManager is set
+        _root ??= CreateRoot();
+        _root.AddComponent<GdkTickerComponent>(); // Awake() runs synchronously → AuthManager is set
 
         // Wire events now that AuthManager is ready.
         XboxAuth.OnError += msg => Log.LogError("[Auth] " + msg);
@@ -215,23 +278,6 @@ public class Plugin : BasePlugin
 
     #endregion
 
-    #region Harmony hooks
-
-    [HarmonyPatch]
-    private static class ClientHooks
-    {
-        [HarmonyPatch(typeof(PauseController), nameof(PauseController.Update), new Type[] { })]
-        [HarmonyPostfix]
-        public static void Update()
-        {
-            var auth = XboxAuth;
-            if (auth == null || auth.IsSignedIn || auth.IsSigningIn) return;
-            auth.SignIn();
-        }
-    }
-    
-    #endregion
-
     #region Force Assembly Load
 
     private static readonly string[] ManagedAssemblyNames =
@@ -249,26 +295,21 @@ public class Plugin : BasePlugin
             if (!IsManagedAssembly(requested.Name))
                 return null;
 
-            // Return already-loaded copy with matching version if available.
-            var existing = FindLoadedAssembly(requested.Name, requested.Version);
+            // MelonLoader already has these runtime assemblies. Loading the
+            // MessagePack 8.0 copies from the mod folder makes the resolver throw.
+            var existing = FindLoadedAssembly(requested.Name, requested.Version)
+                           ?? FindLoadedAssembly(requested.Name);
             if (existing != null)
                 return existing;
 
-            var assemblyPath = GetManagedAssemblyPath(requested.Name);
-            if (assemblyPath == null)
-                return null;
-
             try
             {
-                // Load from bytes to bypass load-context version conflicts.
-                var loaded = LoadAssemblyFromBytes(assemblyPath);
-                Log.LogInfo($"Resolved {requested.Name} {loaded.GetName().Version} from plugin directory.");
-                return loaded;
+                return Assembly.Load(new AssemblyName(requested.Name));
             }
             catch (Exception ex)
             {
-                Log.LogError($"AssemblyResolve failed for {requested.Name}: " + ex);
-                return FindLoadedAssembly(requested.Name); // Last resort: return any loaded version.
+                Log.LogWarning($"Could not bind {requested.Name} {requested.Version}: {ex.Message}");
+                return null;
             }
         };
 
@@ -290,42 +331,23 @@ public class Plugin : BasePlugin
         return FindAssembly(requiredVersion, assemblyName);
     }
 
-    private static string GetManagedAssemblyPath(string assemblyName)
-    {
-        var pluginDirectory = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
-        if (string.IsNullOrWhiteSpace(pluginDirectory))
-            return null;
-        var path = Path.Combine(pluginDirectory, assemblyName + ".dll");
-        return File.Exists(path) ? path : null;
-    }
-
-    private static Assembly LoadAssemblyFromBytes(string path)
-    {
-        // Loading from raw bytes avoids LoadFrom context conflicts and allows
-        // loading a specific version even when another version is already loaded.
-        return Assembly.Load(File.ReadAllBytes(path));
-    }
-
     private static void TryPreloadAssembly(string assemblyName)
     {
-        try
+        var loaded = FindLoadedAssembly(assemblyName);
+        if (loaded == null)
         {
-            var assemblyPath = GetManagedAssemblyPath(assemblyName);
-            if (assemblyPath == null)
+            try
+            {
+                loaded = Assembly.Load(new AssemblyName(assemblyName));
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning($"Runtime copy of {assemblyName} was not loaded: {ex.Message}");
                 return;
-
-            var diskVersion = AssemblyName.GetAssemblyName(assemblyPath).Version;
-
-            if (FindLoadedAssembly(assemblyName, diskVersion) != null)
-                return; // Exact version already loaded, nothing to do.
-
-            LoadAssemblyFromBytes(assemblyPath);
-            Log.LogInfo($"Preloaded {assemblyName} {diskVersion} from plugin directory.");
+            }
         }
-        catch (Exception ex)
-        {
-            Log.LogError($"Failed to preload {assemblyName}.dll: " + ex);
-        }
+
+        Log.LogInfo($"Using runtime {assemblyName} {loaded.GetName().Version}.");
     }
 
     #endregion
@@ -350,6 +372,19 @@ public class Plugin : BasePlugin
                 IL2CPP.il2cpp_thread_detach(thread);
             }
         }) { IsBackground = true }.Start();
+    }
+
+    private static GameObject CreateRoot()
+    {
+        var root = new GameObject(PluginInfo.PLUGIN_NAME);
+        UnityEngine.Object.DontDestroyOnLoad(root);
+        root.hideFlags = HideFlags.HideAndDontSave;
+        return root;
+    }
+
+    private static bool HasAssembly(string assemblyName)
+    {
+        return FindAssembly(null, assemblyName) != null;
     }
 
     private static Assembly FindAssembly(Version requiredVersion, string assemblyName)

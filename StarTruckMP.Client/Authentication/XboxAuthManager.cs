@@ -1,17 +1,17 @@
-﻿using System;
-using BepInEx.Logging;
+﻿#if XGAMINGRUNTIME
+using System;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using XGamingRuntime;
 
 namespace StarTruckMP.Client.Authentication;
 
 /// <summary>
-/// Handles Xbox (GDK) authentication through the BepInEx IL2CPP interop of XGamingRuntime.
+/// Handles Xbox (GDK) authentication through the MelonLoader IL2CPP interop of XGamingRuntime.
 /// Tick() must be called every frame to dispatch the GDK task queue.
 /// </summary>
 public class XboxAuthManager
 {
-    private static ManualLogSource Log => Plugin.Log;
+    private static MelonLog Log => Plugin.Log;
 
     private XUserHandle _userHandle;
     private bool _sdkInitialized;
@@ -147,3 +147,4 @@ public class XboxAuthManager
             "POST", serviceUrl, headers, body, cb);
     }
 }
+#endif

@@ -11,7 +11,7 @@ public static class CryptoUtils
     private static readonly byte[] HkdfInfo = Encoding.UTF8.GetBytes("StarTruckerMP-v2");
 
     /// <summary>
-    /// Derives a 32-byte ChaCha20-Poly1305 session key from the raw ECDH shared secret
+    /// Derives a 32-byte AES-GCM session key from the raw ECDH shared secret
     /// using HKDF-SHA256 (RFC 5869).
     /// </summary>
     public static byte[] DeriveSessionKey(byte[] sharedSecret)

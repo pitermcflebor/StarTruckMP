@@ -6,7 +6,7 @@ namespace StarTruckMP.Client.Components;
 
 /// <summary>
 /// Persistent MonoBehaviour that drives the GDK task queue every frame.
-/// Registered and added by Plugin.Load() using BepInEx's own persistent GameObject.
+/// Registered and added by Plugin.OnInitializeMelon() on a persistent GameObject.
 /// </summary>
 public class GdkTickerComponent : MonoBehaviour
 {

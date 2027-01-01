@@ -1,11 +1,1 @@
-﻿dotnet publish StarTruckMP.Client/StarTruckMP.Client.csproj ^
-    -c Debug ^
-    -r win-x64 ^
-    -p:EnableWindowsTargeting=true ^
-    -o "%StarTruckBepInEx%/plugins/StarTruckMP"
-
-dotnet publish StarTruckMP.Client/StarTruckMP.Client.csproj ^
-    -c Debug ^
-    -r win-x64 ^
-    -p:EnableWindowsTargeting=true ^
-    -o "%StarTruckBepInExSteam%/plugins/StarTruckMP"
+﻿powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-StarTruckMP-ReBorn.ps1" -Configuration Debug %*

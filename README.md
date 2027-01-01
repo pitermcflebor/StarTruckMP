@@ -1,43 +1,81 @@
-# StarTruckMP
-Please report bugs & issues to the [Issues](https://github.com/pitermcflebor/StarTruckerMP/issues) tab.
+# Star Trucker MP ReBorn
 
-> [!CAUTION]
-> This is an early alpha build, expect bugs and crashes. 
-> This is **NOT** intended for production at this point.
+Star Trucker co-op / multiplayer fork of [StarTruckMP](https://github.com/pitermcflebor/StarTruckMP).
 
-## 🎮 Gamers
-For installation instructions check out the [Wiki](https://github.com/pitermcflebor/StarTruckMP/wiki/%F0%9F%8E%AE-Installation)
+This fork converts the client from BepInEx to MelonLoader 0.7.5 and adds a main-menu Co-Op panel, Steam lobbies, and invites on App ID 2380050.
 
-> [!NOTE]
-> When the plugin is loaded it will try to authenticate and connect to the server.
-> To change the server address, go to BepInEx config folder and modify the .cfg file.
+Please report bugs and issues on [this fork's Issues tab](https://github.com/whagan1310-droid/StarTruckMP/issues).
 
-https://github.com/user-attachments/assets/3bb23b56-a32f-426d-af84-c9c058741ef4
+> This is an early alpha build. Expect bugs and crashes. This is **not** intended for production.
 
-## 🌐 Server Hosting
+Download the latest build from [Releases](https://github.com/whagan1310-droid/StarTruckMP/releases). Alpha v0.20 is the first MelonLoader release of this fork.
 
-> [!CAUTION]
-> This is just a quick and dirty implementation to get the server up and running, expect bugs and crashes. This is **NOT** intended for production at this point.
+## Gamers
 
-1. Download latest build of the Server
-2. Install [.NET 10.0 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-2. Run the `StarTruckMP.Server.exe`!
+1. Install MelonLoader **0.7.5** for Star Trucker.
+2. Download `StarTruckMP-melonloader-win-x64.zip` and extract the `StarTruckMP-ReBorn` folder into `Star Trucker\Mods\`. MelonLoader 0.7.5 needs `manifest.json` in that folder before it will load the subfolder.
+3. Launch the game. MelonLoader should log:
+   `Star Trucker MP ReBorn 1.0.0 by GAM3RGOON loaded.`
+4. After the first launch, edit `UserData\StarTruckMP-ReBorn.cfg` to set the dedicated server address and port.
 
-> [!NOTE]
-> Check the [server hosting wiki](https://github.com/pitermcflebor/StarTruckMP/wiki/%F0%9F%8C%90-Server-hosting)
+When the mod is loaded it authenticates with Steam (App ID 2380050) and connects to the configured dedicated server. Steam lobbies and invites can share that server address with friends.
 
-## 🚧 Developers
+On the main menu, open **Co-Op** beside the G3G **Mods** button:
 
-Anyone willing to contribute feel free to jump in!
+1. **Host Local** starts the hidden localhost server, points this PC at `127.0.0.1:7777`, and creates a friends-only Steam lobby. The lobby advertises this PC's LAN address so friends can join.
+2. **Host Dedicated** uses the saved server address and port and does not start a local server.
+3. **Invite Friends** opens the Steam invite overlay.
+4. Friends can also **Join** from the friend lobby list, accept a Steam invite, or use **Direct Connect**.
+5. After the server address is set, load a save. UDP connects after the save reaches a sector.
 
-> [!NOTE]
-> Check out [the development wiki](https://github.com/pitermcflebor/StarTruckMP/wiki/%F0%9F%9A%A7-Development)
+`127.0.0.1` only works on the host PC. Friends on another PC need a reachable dedicated-server address: LAN IP, forwarded public port, or a VPS. Each player uses a real Steam copy of Star Trucker, App ID 2380050, MelonLoader, and this mod.
 
-# Credits
+G3G Mod Manager has an **Enable Debuggers** tick for this mod. It starts off. Turn it on to use the debug tools.
 
-- [JayJay34](https://github.com/JayJay34) - who started the project
-- [BepInEx](https://github.com/bepinex/bepinex) - the framework that makes everything possible
+Hotkeys are also listed in the Co-Op panel and the live debugger:
+
+- **F2** turns overlay mouse control on or off. **Esc** turns overlay mouse control off.
+- **F3** inspects the object under the mouse. This needs Enable Debuggers.
+- **F4** hosts a friends-only Steam lobby for the current host mode.
+- **F5** opens the Steam invite overlay for that lobby.
+- **F6** shows or hides the live debugger. This needs Enable Debuggers. The panel starts hidden. The debugger still records auth, server, sector, UDP handshake, and recent errors to `UserData\StarTruckMP-ReBorn-debug.log`.
+- **F8** opens overlay diagnostics. This needs Enable Debuggers.
+- **Esc** closes the Co-Op panel.
+- Closing the game disconnects the client, stops the overlay, and stops a localhost dedicated server. The result is written to `UserData\StarTruckMP-ReBorn-shutdown.log`.
+
+## Server hosting
+
+This is a quick dedicated-server implementation. Expect bugs and crashes.
+
+1. Download `StarTruckMP-server-win-x64.zip`, `StarTruckMP-server-linux-x64.zip`, or `StarTruckMP-server-docker.zip` from [Releases](https://github.com/whagan1310-droid/StarTruckMP/releases).
+2. Install the .NET 10 runtime.
+3. Run `StarTruckMP.Server.exe`.
+
+Default listen address is port **7777** (HTTPS + LiteNetLib UDP).
+
+## Developers
+
+Source, docs, server, and build output live in this project folder. Only the test install is copied into the game.
+
+The client build needs a local Star Trucker install with MelonLoader 0.7.5. Pass your game folder if it is not the default path:
+
+```powershell
+.\Build-StarTruckMP-ReBorn.ps1
+.\Build-StarTruckMP-ReBorn.ps1 -CopyToGame
+.\Build-StarTruckMP-ReBorn.ps1 -GameDir "D:\SteamLibrary\steamapps\common\Star Trucker"
+```
+
+Internal namespaces remain `StarTruckMP.*` so this fork can stay close to upstream. GitHub Actions on this fork do not auto-publish releases. Alpha builds are packaged locally because the MelonLoader client needs the game and MelonLoader assemblies.
+
+## Credits
+
+- [JayJay34](https://github.com/JayJay34) - started the original Star Trucker multiplayer project
+- [PiterMcFlebor](https://github.com/pitermcflebor) - rewrote and currently maintains StarTruckMP
+- GAM3RGOON - Star Trucker MP ReBorn fork author
+- Co-authors and contributors on this fork
+- [MelonLoader](https://github.com/LavaGang/MelonLoader) - the mod loader used by this fork
+- [BepInEx](https://github.com/bepinex/bepinex) - original StarTruckMP loader
 - [rnnoise](https://github.com/xiph/rnnoise) - library to reduce noise on PTT
-- [RNNoise.Net](https://github.com/Yellow-Dog-Man/RNNoise.Net) - api for .NET to run rnnoise
+- [RNNoise.Net](https://github.com/Yellow-Dog-Man/RNNoise.Net) - API for .NET to run rnnoise
 - [NWaves](https://github.com/ar1st0crat/NWaves) - library used to make DSP in .NET
-- [Concentus](https://github.com/lostromb/concentus) - api for .NET to run Opus encoder/decoder
+- [Concentus](https://github.com/lostromb/concentus) - API for .NET to run Opus encoder/decoder

@@ -3,16 +3,34 @@
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
         <AssemblyName>StarTruckMP.Client</AssemblyName>
-        <Product>StarTruckMP</Product>
+        <Product>Star Trucker MP ReBorn</Product>
         <Version>1.0.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <LangVersion>latest</LangVersion>
-        <RestoreAdditionalProjectSources>
-            https://api.nuget.org/v3/index.json;
-            https://nuget.bepinex.dev/v3/index.json;
-            https://nuget.samboy.dev/v3/index.json
-        </RestoreAdditionalProjectSources>
         <RootNamespace>StarTruckMP.Client</RootNamespace>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+        <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\Star Trucker</GameDir>
+        <MelonDir>$(GameDir)\MelonLoader</MelonDir>
+        <MelonNetDir>$(MelonDir)\net6</MelonNetDir>
+        <MelonIl2CppDir>$(MelonDir)\Il2CppAssemblies</MelonIl2CppDir>
+    </PropertyGroup>
+
+    <Target Name="RequireMelonLoaderReferences" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="!Exists('$(MelonNetDir)\MelonLoader.dll')"
+               Text="MelonLoader.dll was not found at '$(MelonNetDir)'. Install MelonLoader 0.7.5 for Star Trucker, or pass -p:GameDir=your game folder." />
+        <Error Condition="!Exists('$(MelonIl2CppDir)\Assembly-CSharp.dll')"
+               Text="Il2Cpp assemblies were not found at '$(MelonIl2CppDir)'. Launch Star Trucker once with MelonLoader, or pass -p:GameDir=your game folder." />
+    </Target>
+
+    <PropertyGroup>
+        <XGamingRuntimePath Condition="'$(XGamingRuntimePath)' == ''">$(MelonIl2CppDir)\Il2CppXGamingRuntime.dll</XGamingRuntimePath>
+        <XGamingRuntimePath Condition="!Exists('$(XGamingRuntimePath)')">$(MelonIl2CppDir)\XGamingRuntime.dll</XGamingRuntimePath>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="Exists('$(XGamingRuntimePath)')">
+        <DefineConstants>$(DefineConstants);XGAMINGRUNTIME</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Release'">
@@ -26,8 +44,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.*" IncludeAssets="compile" />
-        <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
         <PackageReference Include="Concentus" Version="2.2.2" />
         <PackageReference Include="Concentus.Native" Version="1.5.2" />
         <PackageReference Include="Concentus.Native.NetCore" Version="1.5.2" />
@@ -38,112 +54,110 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- $(StarTruckBepInExSteam) = (STEAM VERSION) your BepInEx folder inside the games folder -->
-        <Reference Include="com.rlabrecque.steamworks.net">
-            <HintPath>$(StarTruckBepInExSteam)\interop\com.rlabrecque.steamworks.net.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <!-- $(StarTruckBepInEx) = your BepInEx folder inside the games folder -->
-        <Reference Include="UnityEngine.AudioModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.AudioModule.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="Unity.Addressables">
-            <HintPath>$(StarTruckBepInEx)\interop\Unity.Addressables.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="UnityEngine.AssetBundleModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.AssetBundleModule.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="UnityEngine.UIElementsModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.UIElementsModule.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="UnityEngine.UIElementsNativeModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.UIElementsNativeModule.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="UnityEngine.UIModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.UIModule.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="XGamingRuntime">
-            <HintPath>$(StarTruckBepInEx)\interop\XGamingRuntime.dll</HintPath>
+        <Reference Include="MelonLoader">
+            <HintPath>$(MelonNetDir)\MelonLoader.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="0Harmony">
-            <HintPath>$(StarTruckBepInEx)\core\0Harmony.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="Assembly-CSharp">
-            <HintPath>$(StarTruckBepInEx)\interop\Assembly-CSharp.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="BepInEx.Core">
-            <HintPath>$(StarTruckBepInEx)\core\BepInEx.Core.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="BepInEx.Preloader.Core">
-            <HintPath>$(StarTruckBepInEx)\core\BepInEx.Preloader.Core.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="BepInEx.Unity.Common">
-            <HintPath>$(StarTruckBepInEx)\core\BepInEx.Unity.Common.dll</HintPath>
-            <Private>False</Private>
-        </Reference>
-        <Reference Include="BepInEx.Unity.IL2CPP">
-            <HintPath>$(StarTruckBepInEx)\core\BepInEx.Unity.IL2CPP.dll</HintPath>
+            <HintPath>$(MelonNetDir)\0Harmony.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="Il2CppInterop.Runtime">
-            <HintPath>$(StarTruckBepInEx)\core\Il2CppInterop.Runtime.dll</HintPath>
+            <HintPath>$(MelonNetDir)\Il2CppInterop.Runtime.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="Il2Cppmscorlib">
-            <HintPath>$(StarTruckBepInEx)\interop\Il2Cppmscorlib.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\Il2Cppmscorlib.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Il2CppSystem">
+            <HintPath>$(MelonIl2CppDir)\Il2CppSystem.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp">
+            <HintPath>$(MelonIl2CppDir)\Assembly-CSharp.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Il2Cppcom.rlabrecque.steamworks.net">
+            <HintPath>$(MelonIl2CppDir)\Il2Cppcom.rlabrecque.steamworks.net.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.AudioModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.AudioModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="Unity.Addressables">
+            <HintPath>$(MelonIl2CppDir)\Unity.Addressables.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.AssetBundleModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.AssetBundleModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UIElementsModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.UIElementsModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UIElementsNativeModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.UIElementsNativeModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UIModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.UIModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="Unity.TextMeshPro">
-            <HintPath>$(StarTruckBepInEx)\interop\Unity.TextMeshPro.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\Unity.TextMeshPro.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.CoreModule.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="UnityEngine.IMGUIModule">
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.IMGUIModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.InputLegacyModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.InputLegacyModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.InputModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.InputModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.InputModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.Physics2DModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.Physics2DModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.Physics2DModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.PhysicsModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.PhysicsModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.PhysicsModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.TextRenderingModule.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.TextRenderingModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.UI">
-            <HintPath>$(StarTruckBepInEx)\interop\UnityEngine.UI.dll</HintPath>
+            <HintPath>$(MelonIl2CppDir)\UnityEngine.UI.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
+        <Reference Include="XGamingRuntime" Condition="Exists('$(XGamingRuntimePath)')">
+            <HintPath>$(XGamingRuntimePath)</HintPath>
             <Private>False</Private>
         </Reference>
     </ItemGroup>
 
     <ItemGroup>
       <ProjectReference Include="..\StarTruckMP.Shared\StarTruckMP.Shared.csproj" />
+    </ItemGroup>
+
+    <ItemGroup Condition="!Exists('$(XGamingRuntimePath)')">
+        <Compile Remove="Authentication\XboxAuthManager.cs" />
     </ItemGroup>
 
     <PropertyGroup>
@@ -162,6 +176,10 @@
 
         <MakeDir Directories="$(TargetDir)overlay" />
         <Copy SourceFiles="@(OverlayHostFiles)" DestinationFiles="@(OverlayHostFiles->'$(TargetDir)overlay\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+
+    <Target Name="DropConflictingRuntimeAssemblies" AfterTargets="Publish">
+        <Delete Files="$(PublishDir)System.Collections.Immutable.dll;$(PublishDir)System.Reflection.Metadata.dll" />
     </Target>
 
     <Target Name="IncludeOverlayHostInPublish" BeforeTargets="ComputeFilesToPublish">

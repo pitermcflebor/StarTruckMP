@@ -1,10 +1,12 @@
-﻿using UnityEngine;
-using BepInEx;
+﻿using System;
+using UnityEngine;
 
 namespace StarTruckMP.Client.Components;
 
 public class TruckControllerComponent : MonoBehaviour
 {
+    public TruckControllerComponent(IntPtr ptr) : base(ptr) { }
+
     private Rigidbody _rb;
     
     public Vector3 TargetPosition;
