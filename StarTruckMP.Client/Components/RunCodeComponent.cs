@@ -13,6 +13,8 @@ namespace StarTruckMP.Client.Components;
 
 public class RunCodeComponent : MonoBehaviour
 {
+    public RunCodeComponent(IntPtr ptr) : base(ptr) { }
+
     private readonly ConcurrentQueue<string> _pendingScripts = new();
 
     private void Awake()

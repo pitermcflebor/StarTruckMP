@@ -35,20 +35,20 @@ internal static class Program
         if (!int.TryParse(args[1], out var processId))
             throw new ArgumentException($"Invalid PID: '{args[1]}'");
 
-        return new LaunchOptions(new IntPtr(hwndValue), processId, ParseIgnoreCertificateErrors(args));
+        return new LaunchOptions(new IntPtr(hwndValue), processId, ParseFlag(args, "--ignore-certificate-errors"), ParseFlag(args, "--kill-local-server"));
     }
 
-    private static bool ParseIgnoreCertificateErrors(string[] args)
+    private static bool ParseFlag(string[] args, string name)
     {
         foreach (var arg in args.Skip(2))
         {
-            if (arg.Equals("--ignore-certificate-errors", StringComparison.OrdinalIgnoreCase))
+            if (arg.Equals(name, StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            if (!arg.StartsWith("--ignore-certificate-errors=", StringComparison.OrdinalIgnoreCase))
+            if (!arg.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var value = arg[("--ignore-certificate-errors=".Length)..].Trim();
+            var value = arg[(name.Length + 1)..].Trim();
             return value is "1" or "true" or "TRUE" or "True";
         }
 

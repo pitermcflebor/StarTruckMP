@@ -4,6 +4,7 @@ using StarTruckMP.Client.Synchronization;
 using StarTruckMP.Shared;
 using StarTruckMP.Shared.Cmd;
 using StarTruckMP.Shared.Dto;
+using Il2Cpp;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.SceneManagement;
@@ -16,6 +17,8 @@ namespace StarTruckMP.Client.Components;
 
 public class NetworkEventsComponent : MonoBehaviour
 {
+    public NetworkEventsComponent(IntPtr ptr) : base(ptr) { }
+
     private bool _connected;
     private SynchronizationContext _mainThreadContext;
 
@@ -93,8 +96,8 @@ public class NetworkEventsComponent : MonoBehaviour
         Destroy(suit.transform.GetComponent<SpaceSuitController>());
         Destroy(suit.transform.GetComponent<CapsuleCollider>());
         Destroy(suit.transform.GetComponent<OutlinableSetterUpper>());
-        Destroy(suit.transform.GetComponent<EPOOutline.Outlinable>());
-        Destroy(suit.transform.GetComponent<EPOOutline.TargetStateListener>());
+        Destroy(suit.transform.GetComponent<Il2CppEPOOutline.Outlinable>());
+        Destroy(suit.transform.GetComponent<Il2CppEPOOutline.TargetStateListener>());
         Destroy(suit.transform.GetComponent<MaterialSwitcher>());
         Destroy(suit.transform.GetComponent<InteractTarget>());
         Destroy(suit.transform.GetComponent<DoorController>());

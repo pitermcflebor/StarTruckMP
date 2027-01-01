@@ -58,7 +58,8 @@ internal sealed class OverlayApp : Application
                 windowStyles,
                 pipeToGame,
                 new OverlayPipeServer(_logger, command => _coordinator!.HandleCommandAsync(command)),
-                _logger);
+                _logger,
+                _launchOptions.KillLocalServer);
 
             _hotkeyService = new HotkeyService(window, modeService, _logger);
             _inputRouter = new BrowserInputRouter(window, _browser, modeService, _logger);

@@ -3,7 +3,8 @@
 namespace StarTruckMP.Server.Crypto;
 
 /// <summary>
-/// Per-player cipher using ChaCha20-Poly1305.
+/// Per-player AES-GCM cipher. Windows 10 does not support ChaCha20-Poly1305
+/// in the runtime crypto provider, so AES-GCM is used on both client and server.
 /// Each direction has its own monotonically-increasing 64-bit counter that is
 /// embedded in the first 8 bytes of every encrypted frame to build the 96-bit nonce.
 /// </summary>
@@ -14,7 +15,7 @@ public sealed class SessionCipher : IDisposable
     private const int TagSize = 16;
     private const int CounterSize = 8;
 
-    private readonly ChaCha20Poly1305 _cipher;
+    private readonly AesGcm _cipher;
     private long _sendCounter;
     private long _recvCounter = -1;
 
@@ -22,12 +23,12 @@ public sealed class SessionCipher : IDisposable
     {
         if (sessionKey.Length != 32)
             throw new ArgumentException("Session key must be 32 bytes.", nameof(sessionKey));
-        _cipher = new ChaCha20Poly1305(sessionKey);
+        _cipher = new AesGcm(sessionKey);
     }
 
     /// <summary>
     /// Encrypts <paramref name="plaintext"/> and returns the framed cipher payload:
-    /// [8-byte counter LE][ciphertext][16-byte Poly1305 tag]
+    /// [8-byte counter LE][ciphertext][16-byte GCM tag]
     /// </summary>
     public byte[] Encrypt(byte[] plaintext)
     {
@@ -107,4 +108,3 @@ public sealed class SessionCipher : IDisposable
 
     public void Dispose() => _cipher.Dispose();
 }
-

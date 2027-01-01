@@ -4,11 +4,11 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
-using System.Threading;
 using StarTruckMP.Client.Synchronization;
 using StarTruckMP.Client.UI;
 using StarTruckMP.Shared;
 using StarTruckMP.Shared.Cmd;
+using Il2Cpp;
 using UnityEngine;
 using Quaternion = UnityEngine.Quaternion;
 using Vector3 = UnityEngine.Vector3;
@@ -17,6 +17,8 @@ namespace StarTruckMP.Client.Components;
 
 public class GameEventsComponent : MonoBehaviour
 {
+    public GameEventsComponent(IntPtr ptr) : base(ptr) { }
+
     public static event Action<string> ArrivedAtSector;
     
     private void Awake()
@@ -64,20 +66,31 @@ public class GameEventsComponent : MonoBehaviour
         _playerLocation = _player?.GetComponent<PlayerLocation>();
         
         _truck = GameObject.Find("StarTruck(Clone)"); // clone?
-        _truck.AddComponent<CbRadioPttComponent>();
+        if (_truck == null)
+        {
+            App.Log.LogError("Arrived at sector, but StarTruck(Clone) was not found.");
+            _loaded = false;
+            return;
+        }
+
+        if (_truck.GetComponent<CbRadioPttComponent>() == null)
+            _truck.AddComponent<CbRadioPttComponent>();
         PlayerState.Truck = _truck;
-        _truckRigid = _truck?.GetComponent<Rigidbody>();
-        var truckInterior = _truck?.transform.Find("Interior");
+        _truckRigid = _truck.GetComponent<Rigidbody>();
+        var truckInterior = _truck.transform.Find("Interior");
         var root = truckInterior?.Find("SpaceSuit_Root");
         var suit = root?.Find("SpaceSuit");
         if (suit && suit.childCount > 0) 
             PlayerState.SpaceSuit = suit.GetChild(0).gameObject;
 
-        if (_truck != null)
+        _starTruck = _truck.GetComponentInChildren<StarTruck>();
+        if (_starTruck != null && _starTruck.maglockConnector != null)
         {
-            _starTruck = _truck.GetComponentInChildren<StarTruck>();
             _starTruck.maglockConnector.hitchControl.onTriggered += new System.Action<Il2CppSystem.Object, Il2CppSystem.EventArgs>((s, e) =>
             {
+                if (_starTruck == null || _starTruck.maglockConnector == null)
+                    return;
+
                 if (_starTruck.maglockConnector.hitchedCargo)
                     OnHitchCargo(_starTruck.maglockConnector.hitchedCargo);
                 else
@@ -85,14 +98,13 @@ public class GameEventsComponent : MonoBehaviour
             });
         }
 
-        if (!_pptRunning) PlayerPositionThread();
-        if (!_tptRunning) TruckPositionThread();
+        App.Log.LogInfo("Bound local truck and player for sector " + PlayerState.Sector);
     }
 
     private void Connected()
     {
         // we already have something attached
-        if (_starTruck.maglockConnector.hitched)
+        if (_starTruck != null && _starTruck.maglockConnector != null && _starTruck.maglockConnector.hitched && _starTruck.maglockConnector.hitchedCargo)
         {
             OnHitchCargo(_starTruck.maglockConnector.hitchedCargo);
         }
@@ -111,6 +123,9 @@ public class GameEventsComponent : MonoBehaviour
 
     private void OnHitchCargo(CargoContainer cargo)
     {
+        if (cargo == null || _starTruck == null)
+            return;
+
         App.Log.LogInfo("Hitched cargo");
         // we hitched a cargo, we need to retrieve the cargo size, livery and share it to the server
         var trailersCount = _starTruck.HitchedTrailersCount;
@@ -148,15 +163,22 @@ public class GameEventsComponent : MonoBehaviour
     
     private void Update()
     {
-        if (SectorPersistence.instance && !_subscribedToSectorArrival)
+        if (!SectorPersistence.instance)
+            _subscribedToSectorArrival = false;
+        else if (!_subscribedToSectorArrival)
         {
             SectorPersistence.instance.onArrivedAtSector.onTriggered +=
                 new System.Action<Il2CppSystem.Object, Il2CppSystem.EventArgs>(OnArrivedAtSector);
             _subscribedToSectorArrival = true;
         }
+
+        if (_loaded && (!_truck || !GameObject.Find("[Sector]")))
+            LeaveSector();
+
+        SendLocalPositions();
         
         // TODO: maybe this component not exists?
-        if (PlayerState.SpaceSuitMats == null &&  PlayerState.SpaceSuit != null)
+        if (PlayerState.SpaceSuitMats == null && PlayerState.SpaceSuit != null)
             PlayerState.SpaceSuitMats = PlayerState.SpaceSuit.GetComponent<MeshRenderer>()?.materials.ToArray();
         
         // Real overlay hotkeys: F2 toggles UI mode and Esc closes it.
@@ -172,7 +194,7 @@ public class GameEventsComponent : MonoBehaviour
             OverlayManager.SetInteractiveMode(false);
         }
 
-        if (Input.GetKeyDown(KeyCode.F3))
+        if (App.DebuggersEnabled && Input.GetKeyDown(KeyCode.F3))
         {
             // Raycast
             if (Camera.main)
@@ -228,7 +250,7 @@ public class GameEventsComponent : MonoBehaviour
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.F8))
+        if (App.DebuggersEnabled && Input.GetKeyDown(KeyCode.F8))
         {
             App.Log.LogInfo("[Overlay] running diagnostics page");
             OverlayManager.RunDiagnostics();
@@ -337,41 +359,43 @@ public class GameEventsComponent : MonoBehaviour
         }
     }
     
-    private CancellationTokenSource _cts = new();
     private const float ThresholdChange = 0.1f;
-    
-    #region Player Location updates
-    
-    private bool _pptRunning = false;
+    private Vector3 _lastPlayerPosition = Vector3.zero;
+    private Vector3 _lastTruckPosition = Vector3.zero;
 
-    /// <summary>
-    /// Unity isn't thread-safe, so we will update the position outside the main thread
-    /// to avoid stuck the Update thread
-    /// </summary>
-    /// <returns></returns>
-    private void PlayerPositionThread()
+    private void LeaveSector()
     {
-        if (_pptRunning) return;
-        
-        var ct = _cts.Token;
-        Plugin.StartAttachedThread(() =>
+        _loaded = false;
+        _player = null;
+        _playerCam = null;
+        _playerRigid = null;
+        _playerLocation = null;
+        _truck = null;
+        _truckRigid = null;
+        _starTruck = null;
+        _lastPlayerPosition = Vector3.zero;
+        _lastTruckPosition = Vector3.zero;
+        PlayerState.Truck = null;
+        PlayerState.Player = null;
+        PlayerState.SpaceSuit = null;
+        PlayerState.SpaceSuitMats = null;
+        PlayerState.Sector = "";
+        App.Log.LogInfo("Left sector, cleared local truck and player refs.");
+    }
+
+    private void SendLocalPositions()
+    {
+        if (!_loaded || Network.NetId == -1)
+            return;
+
+        try
         {
-            _pptRunning = true;
-            
-            App.Log.LogInfo("PlayerPositionThread started");
-            
-            var lastPosition = Vector3.zero;
-            while (!ct.IsCancellationRequested)
+            if (_player && _playerRigid)
             {
-                if (Network.NetId == -1)
-                {
-                    ct.WaitHandle.WaitOne(15);
-                    continue;
-                }
-                
                 _player.transform.GetPositionAndRotation(out var position, out var rotation);
-                if (Vector3.Distance(lastPosition, position) > ThresholdChange)
+                if (Vector3.Distance(_lastPlayerPosition, position) > ThresholdChange)
                 {
+                    _lastPlayerPosition = position;
                     Network.SendServerMessage(new UpdatePositionCmd
                     {
                         Position = ConvertToSharedVector3(position),
@@ -382,43 +406,14 @@ public class GameEventsComponent : MonoBehaviour
                         InSeat = false
                     }, PacketType.UpdatePosition);
                 }
-
-                ct.WaitHandle.WaitOne(15);
             }
-            
-            _pptRunning = false;
-        });
-    }
-    
-    #endregion
 
-    #region Truck Location updates
-    
-    private bool _tptRunning = false;
-    
-    private void TruckPositionThread()
-    {
-        if (_tptRunning) return;
-        
-        var ct = _cts.Token;
-        Plugin.StartAttachedThread(() =>
-        {
-            _tptRunning = true;
-            
-            App.Log.LogInfo("TruckPositionThread started");
-            
-            var lastPosition = Vector3.zero;
-            while (!ct.IsCancellationRequested)
+            if (_truck && _truckRigid)
             {
-                if (Network.NetId == -1)
-                {
-                    ct.WaitHandle.WaitOne(15);
-                    continue;
-                }
-                
                 _truck.transform.GetPositionAndRotation(out var position, out var rotation);
-                if (Vector3.Distance(lastPosition, position) > ThresholdChange)
+                if (Vector3.Distance(_lastTruckPosition, position) > ThresholdChange)
                 {
+                    _lastTruckPosition = position;
                     Network.SendServerMessage(new UpdatePositionCmd
                     {
                         Position = ConvertToSharedVector3(position),
@@ -429,15 +424,13 @@ public class GameEventsComponent : MonoBehaviour
                         InSeat = false
                     }, PacketType.UpdatePosition);
                 }
-
-                ct.WaitHandle.WaitOne(15);
             }
-            
-            _tptRunning = false;
-        });
+        }
+        catch (Exception ex)
+        {
+            App.Log.LogWarning("Skipped a destroyed local object while sending position: " + ex.Message);
+        }
     }
-
-    #endregion
     
     private StarTruckMP.Shared.Vector3 ConvertToSharedVector3(Vector3 unityVector)
     {
@@ -460,18 +453,4 @@ public class GameEventsComponent : MonoBehaviour
         };
     }
 
-    #region Recycle
-    
-    private void OnDestroy()
-    {
-        _cts.Cancel();
-    }
-
-    private void OnDisable()
-    {
-        if (!_cts.IsCancellationRequested)
-            _cts.Cancel();
-    }
-    
-    #endregion
 }

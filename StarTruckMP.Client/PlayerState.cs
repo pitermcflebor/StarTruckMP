@@ -13,7 +13,7 @@ public static class PlayerState
 
     /// <summary>
     /// Server ephemeral P-256 public key (SubjectPublicKeyInfo DER bytes) received during HTTPS auth.
-    /// Used by the client to derive the shared ChaCha20-Poly1305 session key via ECDH + HKDF.
+    /// Used by the client to derive the shared AES-GCM session key via ECDH + HKDF.
     /// Cleared after the session key is derived.
     /// </summary>
     public static byte[]? ServerPublicKey { get; set; }

@@ -37,6 +37,7 @@ internal static class OverlayManager
     private static Process? _overlayProcess;
     private static CancellationTokenSource? _gamePipeCts;
     private static volatile bool _interactiveMode;
+    private static volatile bool _shuttingDown;
 
     #region Events
 
@@ -81,7 +82,11 @@ internal static class OverlayManager
 
             // Pass HWND and PID so the overlay can track the game window and
             // automatically exit when the game process terminates.
-            var psi = new ProcessStartInfo(exe, $"{hwnd.ToInt64()} {pid} --ignore-certificate-errors={(ignoreSslValidation ? "1" : "0")}")
+            var killLocalServer = App.KillLocalServerOnGameClose?.Value != false &&
+                                  (App.ServerAddress?.Value == "127.0.0.1" ||
+                                   string.Equals(App.ServerAddress?.Value, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                                   App.ServerAddress?.Value == "::1");
+            var psi = new ProcessStartInfo(exe, $"{hwnd.ToInt64()} {pid} --ignore-certificate-errors={(ignoreSslValidation ? "1" : "0")} --kill-local-server={(killLocalServer ? "1" : "0")}")
             {
                 UseShellExecute = false,
                 RedirectStandardError  = true,
@@ -100,7 +105,7 @@ internal static class OverlayManager
 
                 App.Log.LogInfo($"[Overlay] Process started (pid={_overlayProcess.Id}).");
 
-                // Pipe stdout/stderr from the overlay to the BepInEx log.
+                // Pipe stdout/stderr from the overlay to the MelonLoader log.
                 _overlayProcess.OutputDataReceived += (_, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
@@ -114,9 +119,17 @@ internal static class OverlayManager
                 _overlayProcess.BeginOutputReadLine();
                 _overlayProcess.BeginErrorReadLine();
 
-                // Detect early crash.
+                // Detect early crash. A shutdown kill reports exit code -1 and is expected.
                 _overlayProcess.Exited += (_, _) =>
+                {
+                    if (_shuttingDown)
+                    {
+                        App.Log.LogInfo("[Overlay] Process stopped during shutdown.");
+                        return;
+                    }
+
                     App.Log.LogWarning($"[Overlay] Process exited with code {_overlayProcess.ExitCode}.");
+                };
                 _overlayProcess.EnableRaisingEvents = true;
             }
             catch (Exception ex)
@@ -129,13 +142,44 @@ internal static class OverlayManager
     /// <summary>Kill the overlay process (called on plugin unload if needed).</summary>
     public static void Shutdown()
     {
+        _shuttingDown = true;
         _gamePipeCts?.Cancel();
         try
         {
             if (_overlayProcess is { HasExited: false })
-                _overlayProcess.Kill();
+            {
+                _overlayProcess.Kill(true);
+                _overlayProcess.WaitForExit(3000);
+            }
         }
         catch { /* ignored */ }
+
+        // Kill leftover overlay hosts if the tracked process already exited uncleanly.
+        KillNamedProcesses("StarTruckMP.Overlay");
+        KillNamedProcesses("CefSharp.BrowserSubprocess");
+    }
+
+    private static void KillNamedProcesses(string processName)
+    {
+        foreach (var process in Process.GetProcessesByName(processName))
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                    process.WaitForExit(2000);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup during game exit.
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
     }
 
     #endregion
@@ -259,7 +303,7 @@ internal static class OverlayManager
     #region Game window detection
 
     /// <summary>
-    /// Enumerates top-level windows of the current process, skipping the BepInEx
+    /// Enumerates top-level windows of the current process, skipping the MelonLoader
     /// console window, and returns the first visible one (the Unity game window).
     /// </summary>
     private static IntPtr FindGameWindow()
@@ -270,7 +314,7 @@ internal static class OverlayManager
 
         EnumWindows((hwnd, _) =>
         {
-            if (hwnd == consoleHwnd)    return true; // skip BepInEx console
+            if (hwnd == consoleHwnd)    return true; // skip MelonLoader console
             if (!IsWindowVisible(hwnd)) return true; // skip hidden windows
 
             GetWindowThreadProcessId(hwnd, out var pid);

@@ -12,6 +12,8 @@ namespace StarTruckMP.Client.Components;
 
 public class CbRadioSpeakerComponent : MonoBehaviour
 {
+    public CbRadioSpeakerComponent(IntPtr ptr) : base(ptr) { }
+
     private const int PlaybackClipLengthSeconds = 2;
     private const int StartPlaybackFrames = 3;
     private const int TargetLeadFrames = 4;
@@ -92,7 +94,8 @@ public class CbRadioSpeakerComponent : MonoBehaviour
 
     private void Awake()
     {
-        DontDestroyOnLoad(gameObject);
+        // This component lives on the truck CB radio. Keep it in the sector scene
+        // so the cab can unload cleanly when returning to the main menu.
 
         // Max Opus frame is 120 ms
         _maxFrameSizePerChannel = CbRadioPttComponent.SampleRate * 120 / 1000;

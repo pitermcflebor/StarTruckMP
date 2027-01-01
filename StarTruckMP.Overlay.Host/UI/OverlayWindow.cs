@@ -13,6 +13,7 @@ internal sealed class OverlayWindow : Window
 
     public OverlayWindow()
     {
+        Title = "Star Trucker MP ReBorn";
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = Brushes.Transparent;
         SystemDecorations = SystemDecorations.None;

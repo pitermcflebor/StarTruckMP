@@ -1,4 +1,5 @@
-﻿using Avalonia.Threading;
+﻿using System.Diagnostics;
+using Avalonia.Threading;
 using System.Text.Json;
 using StarTruckMP.Overlay.Browser;
 using StarTruckMP.Overlay.Core.Abstractions;
@@ -22,6 +23,7 @@ internal sealed class OverlayCoordinator : IDisposable
     private readonly OverlayPipeServer _pipeServer;
     private readonly IOverlayLogger _logger;
     private const string DefaultStartupUrl = "about:blank";
+    private readonly bool _killLocalServer;
     private bool _disposed;
     private bool _overlayVisible = true;
 
@@ -34,7 +36,8 @@ internal sealed class OverlayCoordinator : IDisposable
         Win32WindowStyles windowStyles,
         GamePipeClient pipeToGame,
         OverlayPipeServer pipeServer,
-        IOverlayLogger logger)
+        IOverlayLogger logger,
+        bool killLocalServer)
     {
         _window = window;
         _browser = browser;
@@ -45,6 +48,7 @@ internal sealed class OverlayCoordinator : IDisposable
         _pipeToGame = pipeToGame;
         _pipeServer = pipeServer;
         _logger = logger;
+        _killLocalServer = killLocalServer;
         _browser.FrameReady += OnBrowserFrameReady;
         _modeService.UiModeChanged += OnUiModeChanged;
         _tracker.StateChanged += OnTrackerStateChanged;
@@ -169,6 +173,8 @@ internal sealed class OverlayCoordinator : IDisposable
         Dispatcher.UIThread.Post(() =>
         {
             _logger.Warn("[Overlay] The game exited; closing the overlay.");
+            if (_killLocalServer)
+                StopLocalServer();
             _window.Close();
         });
     }
@@ -249,6 +255,31 @@ internal sealed class OverlayCoordinator : IDisposable
         if (hwnd == 0)
             throw new InvalidOperationException("Could not get the overlay window HWND.");
         return hwnd;
+    }
+
+    private void StopLocalServer()
+    {
+        foreach (var process in Process.GetProcessesByName("StarTruckMP.Server"))
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(4000);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("[Overlay] Failed to stop local server pid " + process.Id + ": " + ex.Message);
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        _logger.Info("[Overlay] Local dedicated server stop requested after game exit.");
     }
 }
 

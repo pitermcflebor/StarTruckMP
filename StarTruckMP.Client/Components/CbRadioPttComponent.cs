@@ -8,12 +8,15 @@ using Concentus.Enums;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RNNoise.NET;
 using StarTruckMP.Client.Synchronization;
+using Il2Cpp;
 using UnityEngine;
 
 namespace StarTruckMP.Client.Components;
 
 public class CbRadioPttComponent : MonoBehaviour
 {
+    public CbRadioPttComponent(IntPtr ptr) : base(ptr) { }
+
     private const int MicClipLengthSeconds = 1;
     private const int MicWarmupFrameCount = 3;
     private const int MicReadLagFrameCount = 1;
@@ -66,7 +69,8 @@ public class CbRadioPttComponent : MonoBehaviour
 
     private void Awake()
     {
-        DontDestroyOnLoad(gameObject);
+        // This component lives on the player truck. Do not persist that truck
+        // across scene unloads, or Exit to Main Menu hangs on destroyed cab objects.
         _cts = new CancellationTokenSource();
 
         _samplesPerFrame = SampleRate * FrameDurationMs / 1000;
@@ -524,6 +528,9 @@ public class CbRadioPttComponent : MonoBehaviour
     private void TryBindCbRadio()
     {
         if (_cbRadio != null)
+            return;
+
+        if (PlayerState.Truck == null)
             return;
 
         _cbRadio = PlayerState.Truck.GetComponentInChildren<CBRadioController>();

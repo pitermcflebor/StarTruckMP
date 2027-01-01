@@ -4,7 +4,6 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using BepInEx.Logging;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using StarTruckMP.Client.Http;
 using StarTruckMP.Shared.Cmd.Api;
@@ -20,7 +19,20 @@ namespace StarTruckMP.Client.Authentication;
 /// </summary>
 internal static class SteamAuthHelper
 {
-    private static ManualLogSource Log => Plugin.Log;
+    private static MelonLog Log => Plugin.Log;
+    private static int _generation;
+
+    /// <summary>
+    /// Re-runs Steam authentication against the current dedicated-server address.
+    /// Older retry loops stop when a newer generation starts.
+    /// </summary>
+    public static void Restart()
+    {
+        _generation++;
+        PlayerState.Token = "";
+        PlayerState.ServerPublicKey = null;
+        Run();
+    }
 
     /// <summary>
     /// Initialises Steam and obtains an auth ticket, then posts it to the server.
@@ -28,32 +40,25 @@ internal static class SteamAuthHelper
     /// </summary>
     public static void Run()
     {
+        var generation = _generation;
         try
         {
-            while (!Steamworks.SteamAPI.Init())
-            {
-                Thread.Sleep(50);
-            }
+            if (generation != _generation)
+                return;
 
-            if (!Steamworks.SteamAPI.IsSteamRunning())
+            if (!WaitForSteamReady())
             {
-                Log.LogWarning("[Auth] Steam is not running, skipping Steam authentication.");
+                Log.LogWarning("[Auth] Steam API did not become ready, skipping Steam authentication.");
                 return;
             }
 
-            if (!Steamworks.SteamUser.BLoggedOn())
-            {
-                Log.LogWarning("[Auth] Steam user is not logged on, skipping Steam authentication.");
-                return;
-            }
-
-            var steamId = Steamworks.SteamUser.GetSteamID();
+            var steamId = Il2CppSteamworks.SteamUser.GetSteamID();
 
             // GetAuthSessionTicket requires an Il2CppStructArray<byte> buffer.
             // 1024 bytes is more than enough for a Steam auth ticket (~200 bytes typical).
             const int bufferSize = 1024;
             var buffer = new Il2CppStructArray<byte>(bufferSize);
-            var handle = Steamworks.SteamUser.GetAuthSessionTicket(buffer, bufferSize, out var ticketSize);
+            var handle = Il2CppSteamworks.SteamUser.GetAuthSessionTicket(buffer, bufferSize, out var ticketSize);
 
             if (handle.m_HAuthTicket == 0 || ticketSize == 0)
             {
@@ -72,13 +77,47 @@ internal static class SteamAuthHelper
 
             Log.LogInfo($"[Auth] Steam ticket obtained for SteamID={steamIdValue} ({ticketSize} bytes).");
 
-            Plugin.StartAttachedThread(() => Send(steamIdValue, ticketHex));
+            if (generation != _generation)
+                return;
+
+            Plugin.StartAttachedThread(() => Send(steamIdValue, ticketHex, generation));
         }
         catch (Exception ex)
         {
             Log.LogError("[Auth] Failed to obtain Steam auth ticket:");
             Log.LogError(ex);
         }
+    }
+
+    /// <summary>
+    /// Star Trucker initializes Steamworks after MelonLoader mods start.
+    /// Wait until the game has brought Steam online instead of treating the
+    /// first "Steamworks is not initialized" exception as a hard failure.
+    /// </summary>
+    private static bool WaitForSteamReady()
+    {
+        const int maxAttempts = 240;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            try
+            {
+                if (Il2CppSteamworks.SteamAPI.IsSteamRunning() &&
+                    Il2CppSteamworks.SteamUser.BLoggedOn())
+                {
+                    if (attempt > 0)
+                        Log.LogInfo($"[Auth] Steamworks became ready after {attempt} wait(s).");
+                    return true;
+                }
+            }
+            catch (Exception)
+            {
+                // Steamworks is not initialized yet. Keep waiting for the game.
+            }
+
+            Thread.Sleep(250);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -95,9 +134,12 @@ internal static class SteamAuthHelper
     ///   2. Verify response.params.result == "OK".
     ///   3. Compare response.params.steamid against the posted steamId field.
     /// </summary>
-    private static void Send(ulong steamId, string ticketHex)
+    private static void Send(ulong steamId, string ticketHex, int generation)
     {
-        var url = $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/api/auth/steam";
+        if (generation != _generation)
+            return;
+
+        var url = $"https://{App.ServerAddress.Value}:{App.ServerPortText}/api/auth/steam";
         try
         {
             var cmd = new SteamAuthCmd
@@ -106,35 +148,57 @@ internal static class SteamAuthHelper
                 Ticket = ticketHex
             };
 
-            using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Content = content;
-            using var response = HttpFactory.Create().Send(request);
-
-            Log.LogInfo("[Auth] Steam server responded " + (int)response.StatusCode);
-            if (response.StatusCode != HttpStatusCode.OK)
+            TicketAuthenticationDto body;
+            if (Steam.SteamRelay.IsClient)
             {
-                Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
-                Thread.Sleep(5000);
-                Send(steamId, ticketHex);
-                return;
-            }
+                url = "steam-relay:/api/auth/steam";
+                if (!Steam.SteamRelay.Post("/api/auth/steam", JsonSerializer.Serialize(cmd), out var status, out var raw))
+                {
+                    Log.LogWarning("[Auth] Steam Relay authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
 
-            using var stream = response.Content.ReadAsStream();
-            var body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+                Log.LogInfo("[Auth] Steam Relay server responded " + status);
+                if (status != 200)
+                {
+                    Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
+
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(raw, App.JsonReaderOptions);
+            }
+            else
+            {
+                using var content = new StringContent(JsonSerializer.Serialize(cmd), Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(HttpMethod.Post, url);
+                request.Content = content;
+                using var response = HttpFactory.Create().Send(request);
+
+                Log.LogInfo("[Auth] Steam server responded " + (int)response.StatusCode);
+                if (response.StatusCode != HttpStatusCode.OK)
+                {
+                    Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
+                    Thread.Sleep(5000);
+                    Send(steamId, ticketHex, generation);
+                    return;
+                }
+
+                using var stream = response.Content.ReadAsStream();
+                body = JsonSerializer.Deserialize<TicketAuthenticationDto>(stream, App.JsonReaderOptions);
+            }
             if (body == null)
             {
-                var rawResult = response.Content.ReadAsStringAsync().Result;
-                App.Log.LogError($"[Auth] Failed to parse Steam auth response body. Content: {rawResult}");
+                App.Log.LogError("[Auth] Failed to parse Steam auth response body.");
                 return;
             }
             
             App.Log.LogInfo($"[Auth] Steam token: {body.Token}");
             if (body.Token == null)
-            {
-                var rawResult = response.Content.ReadAsStringAsync().Result;
-                App.Log.LogError($"[Auth] Token was empty. Content: {rawResult}");
-            }
+                App.Log.LogError("[Auth] Token was empty.");
 
             if (body.Token == null) return;
             
@@ -159,7 +223,7 @@ internal static class SteamAuthHelper
             
             OverlayManager.SetSessionTokenAndNavigate(
                 body.Token,
-                $"https://{App.ServerAddress.Value}:{App.ServerPort.Value}/overlay");
+                $"https://{App.ServerAddress.Value}:{App.ServerPortText}/overlay");
         }
         catch (Exception ex)
         {
@@ -168,7 +232,7 @@ internal static class SteamAuthHelper
 
             Log.LogWarning("[Auth] Steam authentication failed, retrying in 5 seconds...");
             Thread.Sleep(5000);
-            Send(steamId, ticketHex);
+            Send(steamId, ticketHex, generation);
         }
     }
 }

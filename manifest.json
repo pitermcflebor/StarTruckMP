@@ -1,0 +1,7 @@
+{
+  "name": "Star Trucker MP ReBorn",
+  "version_number": "1.0.0",
+  "website_url": "",
+  "description": "Star Trucker co-op / multiplayer fork. Steam lobbies on App ID 2380050, LiteNetLib dedicated-server sync.",
+  "dependencies": []
+}
