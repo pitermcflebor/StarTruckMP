@@ -49,7 +49,7 @@ internal static class LocalServerHost
             return;
         }
 
-        var exe = App.LocalServerExe?.Value?.Trim() ?? string.Empty;
+        var exe = ResolveServerExe();
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
         {
             LiveDebug.Record("Hidden local server exe was not found: " + exe);
@@ -73,6 +73,29 @@ internal static class LocalServerHost
         {
             LiveDebug.Record("Failed to start hidden local dedicated server: " + ex.Message);
         }
+    }
+
+    private static string ResolveServerExe()
+    {
+        var configured = App.LocalServerExe?.Value?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
+            return configured;
+
+        var gameDir = Environment.CurrentDirectory;
+        var candidates = new[]
+        {
+            Path.Combine(gameDir, "Mods", "StarTruckMP-ReBorn", "server", "StarTruckMP.Server.exe"),
+            Path.Combine(gameDir, "Mods", "StarTruckMP-ReBorn", "StarTruckMP.Server.exe"),
+            Path.Combine(gameDir, "StarTruckMP.Server.exe")
+        };
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return string.IsNullOrWhiteSpace(configured) ? candidates[0] : configured;
     }
 
     private static bool IsLocalServer()

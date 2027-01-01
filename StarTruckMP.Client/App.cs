@@ -48,9 +48,9 @@ public static class App
         StartLocalServerHidden = Category.CreateEntry("StartLocalServerHidden", true, "Start Local Server Hidden",
             "When the client points at localhost, start StarTruckMP.Server with no console window if it is not already running.");
         LocalServerExe = Category.CreateEntry("LocalServerExe",
-            @"C:\Users\EVH71\Desktop\Star-Trucker-Mods\MY-Mods\WIP\Star Trucker Co-Op - Multiplayer\artifacts\server\StarTruckMP.Server.exe",
+            string.Empty,
             "Local Server Exe",
-            "Full path to the localhost StarTruckMP.Server.exe used for hidden local testing.");
+            "Optional full path to StarTruckMP.Server.exe. Leave empty to use Mods\\StarTruckMP-ReBorn\\server\\StarTruckMP.Server.exe.");
 
         Category.SaveToFile(false);
     }

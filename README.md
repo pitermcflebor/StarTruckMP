@@ -10,15 +10,37 @@ Please report bugs and issues on [this fork's Issues tab](https://github.com/wha
 
 Download the latest build from [Releases](https://github.com/whagan1310-droid/StarTruckMP/releases). Alpha v0.20 is the first MelonLoader release of this fork.
 
-## Gamers
+## Requirements
 
-1. Install MelonLoader **0.7.5** for Star Trucker.
-2. Download `StarTruckMP-melonloader-win-x64.zip` and extract the `StarTruckMP-ReBorn` folder into `Star Trucker\Mods\`. MelonLoader 0.7.5 needs `manifest.json` in that folder before it will load the subfolder.
-3. Launch the game. MelonLoader should log:
+Install these before launching the game:
+
+1. **Star Trucker** on Steam, App ID 2380050. G3G Mod Manager 1.0.1 is built for game 1.76.0.0.
+2. **MelonLoader 0.7.5 Open-Beta**. Use the [MelonLoader installer](https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.5) and select `Star Trucker.exe`.
+3. **.NET 6 Desktop Runtime**. MelonLoader 0.7.5 no longer downloads .NET for you. Get it from [.NET 6.0](https://dotnet.microsoft.com/download/dotnet/6.0).
+4. **G3G Mod Manager 1.0.1** mod file `G3GModManager.dll` from the [Alpha v0.20 release](https://github.com/whagan1310-droid/StarTruckMP/releases/tag/alpha-v20). This fork ships the compiled mod file only.
+5. **Star Trucker MP ReBorn** from `StarTruckMP-melonloader-win-x64.zip` on the same release.
+
+Host Local and dedicated-server hosting also need:
+
+6. **.NET 10 Runtime** from [.NET 10.0](https://dotnet.microsoft.com/download/dotnet/10.0).
+7. **StarTruckMP.Server.exe** from `StarTruckMP-server-win-x64.zip`.
+
+Each player uses a real Steam copy of Star Trucker, MelonLoader, G3G Mod Manager, and this mod.
+
+## Install
+
+1. Install MelonLoader 0.7.5 for Star Trucker. Launch the game once, then close it.
+2. Download `G3GModManager.dll` and copy it into `Star Trucker\Mods\`.
+3. Download `StarTruckMP-melonloader-win-x64.zip` and extract the `StarTruckMP-ReBorn` folder into `Star Trucker\Mods\`. MelonLoader 0.7.5 needs `manifest.json` in that folder before it will load the subfolder.
+4. If you will use **Host Local**, install the .NET 10 runtime, download `StarTruckMP-server-win-x64.zip`, and extract it into `Star Trucker\Mods\StarTruckMP-ReBorn\server\`. Host Local looks for `StarTruckMP.Server.exe` there.
+5. Launch the game. MelonLoader should log:
+   `G3G-Mod-Manager 1.0.1 by GAM3RGOON loaded.`
    `Star Trucker MP ReBorn 1.0.0 by GAM3RGOON loaded.`
-4. After the first launch, edit `UserData\StarTruckMP-ReBorn.cfg` to set the dedicated server address and port.
+6. After the first launch, edit `UserData\StarTruckMP-ReBorn.cfg` if you need a different dedicated server address, port, or `LocalServerExe` path.
 
-When the mod is loaded it authenticates with Steam (App ID 2380050) and connects to the configured dedicated server. Steam lobbies and invites can share that server address with friends.
+When the mod is loaded it authenticates with Steam and connects to the configured dedicated server. Steam lobbies and invites can share that server address with friends.
+
+## Co-Op
 
 On the main menu, open **Co-Op** beside the G3G **Mods** button:
 
@@ -28,9 +50,9 @@ On the main menu, open **Co-Op** beside the G3G **Mods** button:
 4. Friends can also **Join** from the friend lobby list, accept a Steam invite, or use **Direct Connect**.
 5. After the server address is set, load a save. UDP connects after the save reaches a sector.
 
-`127.0.0.1` only works on the host PC. Friends on another PC need a reachable dedicated-server address: LAN IP, forwarded public port, or a VPS. Each player uses a real Steam copy of Star Trucker, App ID 2380050, MelonLoader, and this mod.
+`127.0.0.1` only works on the host PC. Friends on another PC need a reachable dedicated-server address: LAN IP, forwarded public port, or a VPS.
 
-G3G Mod Manager has an **Enable Debuggers** tick for this mod. It starts off. Turn it on to use the debug tools.
+Open **Mods**, select Star Trucker MP ReBorn, and use the **Enable Debuggers** tick to turn the debug tools on or off. It starts off.
 
 Hotkeys are also listed in the Co-Op panel and the live debugger:
 
@@ -55,7 +77,7 @@ Default listen address is port **7777** (HTTPS + LiteNetLib UDP).
 
 ## Developers
 
-Source, docs, server, and build output live in this project folder. Only the test install is copied into the game.
+Source, docs, server, and build output live in this project folder. Only the test install is copied into the game. G3G Mod Manager source is not part of this repo.
 
 The client build needs a local Star Trucker install with MelonLoader 0.7.5. Pass your game folder if it is not the default path:
 
@@ -71,7 +93,7 @@ Internal namespaces remain `StarTruckMP.*` so this fork can stay close to upstre
 
 - [JayJay34](https://github.com/JayJay34) - started the original Star Trucker multiplayer project
 - [PiterMcFlebor](https://github.com/pitermcflebor) - rewrote and currently maintains StarTruckMP
-- GAM3RGOON - Star Trucker MP ReBorn fork author
+- GAM3RGOON - Star Trucker MP ReBorn fork author, and G3G Mod Manager
 - Co-authors and contributors on this fork
 - [MelonLoader](https://github.com/LavaGang/MelonLoader) - the mod loader used by this fork
 - [BepInEx](https://github.com/bepinex/bepinex) - original StarTruckMP loader
