@@ -324,7 +324,7 @@ internal static class SteamLobbyHelper
         _lobbyId = new CSteamID(result.m_ulSteamIDLobby);
         AdvertiseServer();
         App.Log.LogInfo("[SteamLobby] Hosting lobby " + _lobbyId.m_SteamID +
-                        " -> " + GetReachableAdvertiseAddress() + ":" + App.ServerPortText);
+                        " through Steam Relay on port " + App.ServerPortText);
     }
 
     private static void OnJoinRequested(GameLobbyJoinRequested_t request)

@@ -25,7 +25,7 @@ Every player installs the same files.
 Host:
 
 1. Start Star Trucker.
-2. On the main menu, open **Co-Op**.
+2. On the main menu, open **Co-Op**. You can also pause in a save and open **Co-Op** there.
 3. Click **Host Local**.
 4. Click **Invite Friends**, or have a friend join from the friend lobby list.
 5. Load a save and play. The host PC runs the local server in the background.
@@ -33,7 +33,7 @@ Host:
 Friend:
 
 1. Start Star Trucker with the same mod build. Steam must be open and logged in.
-2. Accept the Steam invite, or open **Co-Op** and click **Join**.
+2. Accept the Steam invite, or open **Co-Op** on the main menu or pause menu and click **Join**.
 3. Load a save.
 
 Steam Relay carries the friend connection to the host. Friends do not need the host LAN address, and they do not need port 7777 opened. This is friends-only Steam join.
@@ -42,7 +42,7 @@ The default port is **7777**. Leave it unless that port is blocked on the host P
 
 To change the port:
 
-1. Open **Mods**.
+1. Open **Mods** on the main menu or pause menu.
 2. Select **Star Trucker MP ReBorn**.
 3. Change **Server Port**.
 4. Press **Save**.
@@ -61,6 +61,10 @@ Hotkeys:
 - **F3**, **F6**, and **F8** need Enable Debuggers
 
 The host must keep Star Trucker open. If the host closes the game, the local server stops and friends disconnect.
+
+## Tested
+
+The host path was tested clean on one PC: pause-menu **Mods** and **Co-Op**, Host Local, save, exit to menu, and close the game. A friend joining from another network has not been tested yet.
 
 ## Build
 

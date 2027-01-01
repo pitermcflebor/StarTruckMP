@@ -93,6 +93,7 @@ if ($PackageRelease) {
     Copy-Item (Join-Path $root "LICENSE") (Join-Path $clientStage "LICENSE") -Force
 
     Compress-Archive -Path $clientStage -DestinationPath (Join-Path $releaseOut "StarTruckMP-melonloader-win-x64.zip") -Force
+    Compress-Archive -Path $clientStage -DestinationPath (Join-Path $releaseOut "StarTruckMP-ReBorn.zip") -Force
     Compress-Archive -Path (Join-Path $serverWinOut "*") -DestinationPath (Join-Path $releaseOut "StarTruckMP-server-win-x64.zip") -Force
     Compress-Archive -Path (Join-Path $serverLinuxOut "*") -DestinationPath (Join-Path $releaseOut "StarTruckMP-server-linux-x64.zip") -Force
     Compress-Archive -Path (Join-Path $serverDockerOut "*") -DestinationPath (Join-Path $releaseOut "StarTruckMP-server-docker.zip") -Force

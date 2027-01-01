@@ -222,20 +222,29 @@ public class Network
             return;
         }
         
-        while (!_handshakeCompleted && generation == _pollGeneration)
+        while (!_handshakeCompleted && generation == _pollGeneration && _client != null)
         {
             _client.PollEvents();
             Thread.Sleep(50);
         }
 
+        var peer = _server;
         while (generation == _pollGeneration &&
-               (_server.ConnectionState & ConnectionState.Connected) == ConnectionState.Connected)
+               peer != null &&
+               (peer.ConnectionState & ConnectionState.Connected) == ConnectionState.Connected)
         {
-            _client.PollEvents();
+            _client?.PollEvents();
             Thread.Sleep(50);
+            peer = _server;
         }
-        
-        App.Log.LogError("Server Polling end. Connection state: " + _server.ConnectionState);
+
+        if (generation != _pollGeneration)
+        {
+            App.Log.LogInfo("Server polling stopped.");
+            return;
+        }
+
+        App.Log.LogWarning("Server polling ended. Connection state: " + (peer?.ConnectionState.ToString() ?? "disconnected"));
     }
 
     private static void ListenerOnNetworkReceiveEvent(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliveryMethod)

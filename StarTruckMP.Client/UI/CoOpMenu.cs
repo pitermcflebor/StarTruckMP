@@ -13,23 +13,30 @@ using UnityEngine.UI;
 namespace StarTruckMP.Client.UI;
 
 /// <summary>
-/// Main-menu Co-Op button and IMGUI lobby panel.
+/// Main-menu and pause-menu Co-Op button, plus the IMGUI lobby panel.
 /// Uses the same Harmony hook style as the G3G Mods button.
 /// </summary>
 internal static class CoOpMenu
 {
     private const string ButtonName = "StarTruckMP_CoOpButton";
+    private const string PauseButtonName = "StarTruckMP_CoOpPauseButton";
     private const string G3GButtonName = "G3G_ModsButton";
+    private const string G3GPauseButtonName = "G3G_ModsPauseButton";
 
     public static MainMenuScreen Menu;
     public static MenuButton Button;
+    public static PauseScreen PauseMenu;
+    public static MenuButton PauseButton;
 
     private static MenuButton _above;
+    private static MenuButton _pauseAbove;
     private static bool _failed;
+    private static bool _pauseFailed;
     private static bool _blocked;
     private static float _unblockAt;
     private static CanvasGroup _group;
     private static bool _groupWas = true;
+    private static ScreenController _focusScreen;
     private static bool _visible;
     private static string _dedicatedAddress = "127.0.0.1";
     private static string _dedicatedPort = "7777";
@@ -52,11 +59,13 @@ internal static class CoOpMenu
     {
         get
         {
-            if (Menu != null)
-                return Menu.isActiveAndEnabled;
-            return false;
+            if (Menu != null && Menu.isActiveAndEnabled)
+                return true;
+            return PauseVisible;
         }
     }
+
+    public static bool PauseVisible => PauseMenu != null && PauseMenu.isActiveAndEnabled;
 
     [HarmonyPatch(typeof(MainMenuScreen), "Start")]
     private static class StartPatch
@@ -122,6 +131,33 @@ internal static class CoOpMenu
         }
     }
 
+    [HarmonyPatch(typeof(PauseScreen), "Awake")]
+    private static class PauseAwakePatch
+    {
+        private static void Postfix(PauseScreen __instance)
+        {
+            AddPause(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(PauseScreen), "OnSecondaryActionButton")]
+    private static class PauseSecondaryPatch
+    {
+        private static bool Prefix()
+        {
+            return !_blocked;
+        }
+    }
+
+    [HarmonyPatch(typeof(PauseScreen), "OnPauseButton")]
+    private static class PauseButtonPatch
+    {
+        private static bool Prefix()
+        {
+            return !_blocked;
+        }
+    }
+
     public static void Tick()
     {
         if (_blocked && !_visible && Time.realtimeSinceStartup >= _unblockAt)
@@ -152,33 +188,70 @@ internal static class CoOpMenu
 
         try
         {
-            var instance = MainMenuScreen.s_Instance;
-            if (instance == null)
-            {
-                if (_visible)
-                    Close();
-                Menu = null;
-                Button = null;
-                _above = null;
-                return;
-            }
-
-            if (Button == null || Menu == null || Menu.Pointer != instance.Pointer)
-            {
-                if (!_failed)
-                    Add(instance);
-            }
-            else if (MenuVisible)
-            {
-                PlaceAfterMods();
-                Link();
-            }
+            TickMainMenu();
+            TickPauseMenu();
         }
         catch (Exception ex)
         {
+            App.Log?.LogWarning("Co-Op menu check failed: " + ex.Message);
+        }
+    }
+
+    private static void TickMainMenu()
+    {
+        var instance = MainMenuScreen.s_Instance;
+        if (instance == null)
+        {
+            Menu = null;
+            Button = null;
+            _above = null;
+            return;
+        }
+
+        if (Button == null || Menu == null || Menu.Pointer != instance.Pointer)
+        {
             if (!_failed)
-                App.Log?.LogWarning("Co-Op main menu check failed: " + ex.Message);
-            _failed = true;
+                Add(instance);
+        }
+        else if (instance.isActiveAndEnabled)
+        {
+            PlaceAfterMods();
+            Link();
+        }
+    }
+
+    private static void TickPauseMenu()
+    {
+        PauseScreen instance = null;
+        try
+        {
+            instance = UnityEngine.Object.FindObjectOfType<PauseScreen>();
+        }
+        catch
+        {
+            instance = PauseMenu;
+        }
+
+        if (instance == null || !instance.isActiveAndEnabled)
+        {
+            if (!PauseVisible)
+            {
+                PauseMenu = instance;
+                if (instance == null)
+                    PauseButton = null;
+            }
+            return;
+        }
+
+        if (PauseButton == null || PauseMenu == null || PauseMenu.Pointer != instance.Pointer)
+        {
+            if (!_pauseFailed)
+                AddPause(instance);
+        }
+        else
+        {
+            PlacePauseAfterMods();
+            LinkPause();
         }
     }
 
@@ -227,7 +300,9 @@ internal static class CoOpMenu
         _loggedDraw = false;
         _later = null;
         CoOpUi.CancelEdit();
-        _statusLine = "Host or join, then load a save.";
+        _statusLine = PauseVisible
+            ? "Host or invite friends. You are already in a save."
+            : "Host or join, then load a save.";
         _localRunning = LocalServerHost.IsRunning();
         _nextLocalCheck = Time.realtimeSinceStartup + 1f;
         Block();
@@ -259,7 +334,9 @@ internal static class CoOpMenu
         if (SteamLobbyHelper.InLobby)
             SteamLobbyHelper.LeaveLobby();
         SteamLobbyHelper.HostLobby();
-        _statusLine = "Hosting locally on 127.0.0.1:" + port + ". Friends join through Steam Relay. Load a save.";
+        _statusLine = PauseVisible
+            ? "Hosting locally on 127.0.0.1:" + port + ". Friends join through Steam Relay."
+            : "Hosting locally on 127.0.0.1:" + port + ". Friends join through Steam Relay. Load a save.";
         LiveDebug.Record("Host Local requested.");
     }
 
@@ -308,7 +385,11 @@ internal static class CoOpMenu
 
     private static bool IsOurs(MenuButton button)
     {
-        return Button != null && button != null && button.Pointer == Button.Pointer;
+        if (button == null)
+            return false;
+        if (Button != null && button.Pointer == Button.Pointer)
+            return true;
+        return PauseButton != null && button.Pointer == PauseButton.Pointer;
     }
 
     private static void Add(MainMenuScreen menu)
@@ -357,6 +438,73 @@ internal static class CoOpMenu
         }
     }
 
+    private static void AddPause(PauseScreen menu)
+    {
+        try
+        {
+            if (menu == null)
+                return;
+            if (PauseButton != null && PauseMenu != null && PauseMenu.Pointer == menu.Pointer)
+                return;
+
+            var anchor = PauseAnchor(menu);
+            if (anchor == null)
+                return;
+
+            PauseMenu = menu;
+            _pauseAbove = anchor;
+            var parent = _pauseAbove.transform.parent;
+            var clone = UnityEngine.Object.Instantiate(_pauseAbove.gameObject, parent);
+            clone.name = PauseButtonName;
+            clone.transform.SetSiblingIndex(_pauseAbove.transform.GetSiblingIndex() + 1);
+            clone.SetActive(true);
+
+            foreach (var lookup in clone.GetComponentsInChildren<StringTableLookup>(true))
+                UnityEngine.Object.DestroyImmediate(lookup);
+            foreach (var text in clone.GetComponentsInChildren<TMP_Text>(true))
+                text.text = "Co-Op";
+
+            PauseButton = clone.GetComponent<MenuButton>();
+            PauseButton.m_OnClick = new Button.ButtonClickedEvent();
+            PauseButton.isSelected = false;
+            PauseButton.isHoverHighlighted = false;
+            PauseButton.isPressed = false;
+            PauseButton.disableOnEnable = false;
+            ((CustomButton)PauseButton).SetEnabled(true);
+            PauseButton.ForceRefresh();
+
+            if (parent.GetComponent<LayoutGroup>() == null)
+                SpreadPause(parent);
+
+            PlacePauseAfterMods();
+            LinkPause();
+            App.Log.LogInfo("Added the Co-Op button to the pause menu.");
+            LiveDebug.Record("Added the Co-Op button to the pause menu.");
+        }
+        catch (Exception ex)
+        {
+            _pauseFailed = true;
+            App.Log.LogError("Could not add the pause-menu Co-Op button: " + ex);
+        }
+    }
+
+    private static MenuButton PauseAnchor(PauseScreen menu)
+    {
+        if (menu.m_saveOption != null)
+        {
+            var save = menu.m_saveOption.GetComponent<MenuButton>();
+            if (save == null)
+                save = menu.m_saveOption.GetComponentInParent<MenuButton>();
+            if (save != null)
+                return save;
+        }
+
+        var buttons = menu.GetComponentsInChildren<MenuButton>(true);
+        if (buttons == null || buttons.Length == 0)
+            return null;
+        return buttons[0];
+    }
+
     private static void PlaceAfterMods()
     {
         if (Button == null)
@@ -389,10 +537,69 @@ internal static class CoOpMenu
             _above = modsButton;
     }
 
+    private static void PlacePauseAfterMods()
+    {
+        if (PauseButton == null)
+            return;
+
+        var parent = PauseButton.transform.parent;
+        if (parent == null)
+            return;
+
+        Transform mods = null;
+        for (var i = 0; i < parent.childCount; i++)
+        {
+            var child = parent.GetChild(i);
+            if (child != null && child.name == G3GPauseButtonName)
+            {
+                mods = child;
+                break;
+            }
+        }
+
+        if (mods == null)
+            return;
+
+        var desired = mods.GetSiblingIndex() + 1;
+        if (PauseButton.transform.GetSiblingIndex() != desired)
+            PauseButton.transform.SetSiblingIndex(desired);
+
+        var modsButton = mods.GetComponent<MenuButton>();
+        if (modsButton != null)
+            _pauseAbove = modsButton;
+    }
+
     private static void Spread(Transform parent)
     {
         var buttonRect = Button.transform.Cast<RectTransform>();
         var aboveY = _above.transform.Cast<RectTransform>().anchoredPosition.y;
+        var spacing = 0f;
+        for (var i = 0; i < parent.childCount; i++)
+        {
+            var child = parent.GetChild(i);
+            if (child.Pointer == buttonRect.Pointer || !child.gameObject.activeSelf)
+                continue;
+            var delta = aboveY - child.Cast<RectTransform>().anchoredPosition.y;
+            if (delta > 1f && (spacing == 0f || delta < spacing))
+                spacing = delta;
+        }
+
+        if (spacing == 0f)
+            spacing = buttonRect.rect.height;
+
+        for (var i = 0; i < parent.childCount; i++)
+        {
+            var rect = parent.GetChild(i).Cast<RectTransform>();
+            var pos = rect.anchoredPosition;
+            if (rect.Pointer == buttonRect.Pointer || pos.y < aboveY - 1f)
+                rect.anchoredPosition = new Vector2(pos.x, pos.y - spacing);
+        }
+    }
+
+    private static void SpreadPause(Transform parent)
+    {
+        var buttonRect = PauseButton.transform.Cast<RectTransform>();
+        var aboveY = _pauseAbove.transform.Cast<RectTransform>().anchoredPosition.y;
         var spacing = 0f;
         for (var i = 0; i < parent.childCount; i++)
         {
@@ -477,18 +684,83 @@ internal static class CoOpMenu
         }
     }
 
+    private static void LinkPause()
+    {
+        if (PauseButton == null || _pauseAbove == null)
+            return;
+
+        var above = _pauseAbove;
+        if (!above.gameObject.activeSelf)
+        {
+            above = null;
+            var parent = PauseButton.transform.parent;
+            var index = PauseButton.transform.GetSiblingIndex() - 1;
+            while (index >= 0 && above == null)
+            {
+                var candidate = parent.GetChild(index).GetComponent<MenuButton>();
+                if (candidate != null && candidate.gameObject.activeSelf)
+                    above = candidate;
+                index--;
+            }
+
+            if (above == null)
+                return;
+        }
+
+        var aboveNav = above.navigation;
+        if (aboveNav.mode != Navigation.Mode.Explicit)
+        {
+            var buttonNav = PauseButton.navigation;
+            if (buttonNav.mode != aboveNav.mode)
+            {
+                buttonNav.mode = aboveNav.mode;
+                PauseButton.navigation = buttonNav;
+            }
+            return;
+        }
+
+        var selectOnDown = aboveNav.selectOnDown;
+        if (selectOnDown != null && selectOnDown.Pointer == PauseButton.Pointer)
+            return;
+
+        var nav = PauseButton.navigation;
+        nav.mode = Navigation.Mode.Explicit;
+        nav.selectOnUp = above;
+        nav.selectOnDown = selectOnDown;
+        nav.selectOnLeft = aboveNav.selectOnLeft;
+        nav.selectOnRight = aboveNav.selectOnRight;
+        PauseButton.navigation = nav;
+
+        aboveNav.selectOnDown = PauseButton;
+        above.navigation = aboveNav;
+
+        if (selectOnDown != null)
+        {
+            var downNav = selectOnDown.navigation;
+            if (downNav.selectOnUp != null && downNav.selectOnUp.Pointer == above.Pointer)
+            {
+                downNav.selectOnUp = PauseButton;
+                selectOnDown.navigation = downNav;
+            }
+        }
+    }
+
     private static void Block()
     {
-        if (_blocked || Menu == null)
+        if (_blocked)
+            return;
+
+        _focusScreen = PauseVisible ? PauseMenu : Menu;
+        if (_focusScreen == null)
             return;
 
         _blocked = true;
         try
         {
-            Menu.SetInputFocusBlocked(ScreenController.InputFocusBlockingFlags.PopupActive, true);
-            _group = Menu.GetComponent<CanvasGroup>();
+            _focusScreen.SetInputFocusBlocked(ScreenController.InputFocusBlockingFlags.PopupActive, true);
+            _group = _focusScreen.GetComponent<CanvasGroup>();
             if (_group == null)
-                _group = Menu.gameObject.AddComponent<CanvasGroup>();
+                _group = _focusScreen.gameObject.AddComponent<CanvasGroup>();
             _groupWas = _group.blocksRaycasts;
             _group.blocksRaycasts = false;
             var events = EventSystem.current;
@@ -519,11 +791,17 @@ internal static class CoOpMenu
                 events.sendNavigationEvents = true;
             if (_group != null)
                 _group.blocksRaycasts = _groupWas;
-            if (Menu != null)
+            if (_focusScreen != null)
             {
-                Menu.SetInputFocusBlocked(ScreenController.InputFocusBlockingFlags.PopupActive, false);
-                if (Button != null && MenuVisible)
-                    Menu.ReapplyFocus(Button.gameObject);
+                _focusScreen.SetInputFocusBlocked(ScreenController.InputFocusBlockingFlags.PopupActive, false);
+                var focusButton = PauseVisible ? PauseButton : Button;
+                if (focusButton != null && MenuVisible)
+                {
+                    if (PauseVisible)
+                        PauseMenu.ReapplyFocus(focusButton.gameObject);
+                    else if (Menu != null)
+                        Menu.ReapplyFocus(focusButton.gameObject);
+                }
             }
         }
         catch (Exception ex)
@@ -532,6 +810,7 @@ internal static class CoOpMenu
         }
 
         _group = null;
+        _focusScreen = null;
     }
 
     private static void DrawWindow()
@@ -549,7 +828,7 @@ internal static class CoOpMenu
 
         CoOpUi.Label(new Rect(x, y, w, 34f), "STAR TRUCKER MP REBORN", CoOpUi.Cyan, 28, TextAnchor.MiddleLeft, false, true);
         y += 34f;
-        CoOpUi.Label(new Rect(x, y, w, 22f), "Host, invite, join, then load a save.", CoOpUi.Muted, 14);
+        CoOpUi.Label(new Rect(x, y, w, 22f), PauseVisible ? "Host, invite, or join from the pause menu." : "Host, invite, join, then load a save.", CoOpUi.Muted, 14);
         y += 30f;
 
         CoOpUi.Label(new Rect(x, y, w, 22f), "STATUS", CoOpUi.Purple, 15, TextAnchor.MiddleLeft, false, true);

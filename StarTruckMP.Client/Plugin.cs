@@ -157,7 +157,7 @@ public class Plugin : MelonMod
             return;
         }
 
-        Log.LogInfo("Steam lobby support armed. Use the main-menu Co-Op button, or F4 to host and F5 to invite.");
+        Log.LogInfo("Steam lobby support armed. Use Co-Op on the main menu or pause menu, or F4 to host and F5 to invite.");
     }
 
     #endregion

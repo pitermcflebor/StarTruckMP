@@ -37,6 +37,7 @@ internal static class OverlayManager
     private static Process? _overlayProcess;
     private static CancellationTokenSource? _gamePipeCts;
     private static volatile bool _interactiveMode;
+    private static volatile bool _shuttingDown;
 
     #region Events
 
@@ -118,9 +119,17 @@ internal static class OverlayManager
                 _overlayProcess.BeginOutputReadLine();
                 _overlayProcess.BeginErrorReadLine();
 
-                // Detect early crash.
+                // Detect early crash. A shutdown kill reports exit code -1 and is expected.
                 _overlayProcess.Exited += (_, _) =>
+                {
+                    if (_shuttingDown)
+                    {
+                        App.Log.LogInfo("[Overlay] Process stopped during shutdown.");
+                        return;
+                    }
+
                     App.Log.LogWarning($"[Overlay] Process exited with code {_overlayProcess.ExitCode}.");
+                };
                 _overlayProcess.EnableRaisingEvents = true;
             }
             catch (Exception ex)
@@ -133,6 +142,7 @@ internal static class OverlayManager
     /// <summary>Kill the overlay process (called on plugin unload if needed).</summary>
     public static void Shutdown()
     {
+        _shuttingDown = true;
         _gamePipeCts?.Cancel();
         try
         {
