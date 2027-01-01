@@ -30,9 +30,24 @@ if (Test-Path $clientOut) { Remove-Item $clientOut -Recurse -Force }
 dotnet publish $clientProj -c $Configuration -r win-x64 -p:EnableWindowsTargeting=true -p:GameDir="$GameDir" -o $clientOut
 if ($LASTEXITCODE -ne 0) { throw "Client publish failed." }
 
+Write-Host "Building overlay UI..."
+Push-Location (Join-Path $root "StarTruckMP.Server\overlay-ui")
+try {
+    if (-not (Test-Path "node_modules")) { npm ci }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Overlay UI build failed." }
+}
+finally {
+    Pop-Location
+}
+
 Write-Host "Publishing dedicated server..."
 if (Test-Path $serverOut) { Remove-Item $serverOut -Recurse -Force }
-dotnet publish $serverProj -c $Configuration -r win-x64 --self-contained false -p:RunSvelteBuild=true -o $serverOut
+$serverObj = Join-Path $root "StarTruckMP.Server\obj"
+$serverBin = Join-Path $root "StarTruckMP.Server\bin"
+if (Test-Path $serverObj) { Remove-Item $serverObj -Recurse -Force }
+if (Test-Path $serverBin) { Remove-Item $serverBin -Recurse -Force }
+dotnet publish $serverProj -c $Configuration -r win-x64 --self-contained false -p:RunSvelteBuild=false -o $serverOut
 if ($LASTEXITCODE -ne 0) { throw "Server publish failed." }
 
 Copy-Item (Join-Path $root "README.md") (Join-Path $artifacts "README.md") -Force
@@ -55,12 +70,18 @@ if ($PackageRelease) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
     }
 
+    if (Test-Path $serverObj) { Remove-Item $serverObj -Recurse -Force }
+    if (Test-Path $serverBin) { Remove-Item $serverBin -Recurse -Force }
     dotnet publish $serverProj -c $Configuration -r win-x64 --self-contained false -p:PublishSingleFile=true -p:RunSvelteBuild=false -o $serverWinOut
     if ($LASTEXITCODE -ne 0) { throw "Windows server publish failed." }
 
+    if (Test-Path $serverObj) { Remove-Item $serverObj -Recurse -Force }
+    if (Test-Path $serverBin) { Remove-Item $serverBin -Recurse -Force }
     dotnet publish $serverProj -c $Configuration -r linux-x64 --self-contained false -p:PublishSingleFile=true -p:RunSvelteBuild=false -o $serverLinuxOut
     if ($LASTEXITCODE -ne 0) { throw "Linux server publish failed." }
 
+    if (Test-Path $serverObj) { Remove-Item $serverObj -Recurse -Force }
+    if (Test-Path $serverBin) { Remove-Item $serverBin -Recurse -Force }
     dotnet publish $serverProj -c $Configuration --self-contained false -p:RunSvelteBuild=false -o $serverDockerOut
     if ($LASTEXITCODE -ne 0) { throw "Docker server publish failed." }
     Set-Content -Path (Join-Path $serverDockerOut "settings.json") -Value "{}" -Encoding utf8
